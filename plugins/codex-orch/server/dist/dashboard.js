@@ -29,7 +29,7 @@ function validateEffort(e) {
 }
 function loadConfig(env = process.env) {
   const mm = (env.CODEX_ORCH_MERGE_MODE ?? "squash").toLowerCase();
-  const model = env.CODEX_ORCH_MODEL || "gpt-6.1-sol";
+  const model = env.CODEX_ORCH_MODEL || "gpt-6.2-sol";
   const effort = validateEffort(env.CODEX_ORCH_EFFORT || "medium");
   const tiers = {
     // Effort sobre par défaut : xhigh seulement sur demande explicite (il multiplie les tokens).

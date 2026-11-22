@@ -186,8 +186,8 @@ Claude choisit un palier pour chaque tâche (grille dans la skill `orchestrate`)
 | Palier | Usage | Défaut |
 |---|---|---|
 | `light` | Tâche basique (doc, config, renommage, tests, script simple) | gpt-6-luna, `medium` |
-| `standard` | Cas général | gpt-6.1-sol, `medium` (ou `CODEX_ORCH_MODEL` / `CODEX_ORCH_EFFORT`) |
-| `heavy` | Plusieurs modules, sécurité, algorithme délicat | gpt-6.1-sol, `high` |
+| `standard` | Cas général | gpt-6.2-sol, `medium` (ou `CODEX_ORCH_MODEL` / `CODEX_ORCH_EFFORT`) |
+| `heavy` | Plusieurs modules, sécurité, algorithme délicat | gpt-6.2-sol, `high` |
 
 Chaque `codex_fix` remonte d'un palier. Un palier n'est jamais réglé en dessous de `medium`, `ultra` reste interdit, et le niveau de service `priority` n'est jamais utilisé.
 
@@ -195,7 +195,7 @@ Chaque `codex_fix` remonte d'un palier. Un palier n'est jamais réglé en dessou
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `CODEX_ORCH_MODEL` | `gpt-6.1-sol` | Modèle principal. |
+| `CODEX_ORCH_MODEL` | `gpt-6.2-sol` | Modèle principal. |
 | `CODEX_ORCH_EFFORT` | `medium` | `low`, `medium`, `high`, `xhigh` ou `max`. **`ultra` est refusé**, car il vide le quota. |
 | `CODEX_ORCH_FALLBACK` | `gpt-6-luna` | Une seule tentative, uniquement si le modèle est indisponible ou « at capacity ». Si le run utilise déjà ce repli, essaie le modèle principal. Jamais en cas de quota. |
 | `CODEX_ORCH_TIMEOUT_MIN` (ou `CODEX_ORCH_TIMEOUT`) | par palier : light 10, standard 20, heavy 30 | Timeout d'un run, en minutes, pour tous les paliers s'il est défini. La session est conservée. |

@@ -1,6 +1,6 @@
 // 87-core-models: scripts; globals: modelName, modelChip, effortGauge, tierName, tierBadge, issueLabel, modelSettings, cardHtml.
 function modelName(model) {
-  const names = {"gpt-6.1-sol":"GPT-6.1 Sol", "gpt-6-luna":"GPT-6 Luna", "claude-opus-5-5":"Opus 5.5", "claude-sonnet-5-5":"Sonnet 5.5", "claude-haiku-5-5":"Haiku 5.5", "claude-fable-5-2":"Fable 5.2"};
+  const names = {"gpt-6.2-sol":"GPT-6.2 Sol", "gpt-6.1-sol":"GPT-6.1 Sol", "gpt-6-luna":"GPT-6 Luna", "claude-opus-5-5":"Opus 5.5", "claude-sonnet-5-5":"Sonnet 5.5", "claude-haiku-5-5":"Haiku 5.5", "claude-fable-5-2":"Fable 5.2"};
   return Object.hasOwn(names, model) ? names[model] : model || "—";
 }
 function modelChip(model, provider = "chatgpt") { return `<span class="model-chip">${icon("chip")}${esc(modelName(model))}</span>`; }

@@ -213,7 +213,7 @@ test("effort : ultra refusé", () => {
   assert.equal(validateEffort("XHIGH"), "xhigh");
   assert.throws(() => loadConfig({ CODEX_ORCH_EFFORT: "ultra" }), /interdit/);
   const c = loadConfig({});
-  assert.equal(c.model, "gpt-6.1-sol");
+  assert.equal(c.model, "gpt-6.2-sol");
   assert.equal(c.fallback, "gpt-6-luna");
   assert.equal(c.mergeMode, "squash");
   assert.equal(c.maxParallel, 8);

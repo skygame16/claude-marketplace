@@ -18,8 +18,8 @@ test("paliers par défaut et compatibilité modèle/effort", () => {
   assert.deepEqual(TIERS, ["light", "standard", "heavy"]);
   assert.deepEqual(loadConfig({}).tiers, {
     light: { model: "gpt-6-luna", effort: "medium" },
-    standard: { model: "gpt-6.1-sol", effort: "medium" },
-    heavy: { model: "gpt-6.1-sol", effort: "high" },
+    standard: { model: "gpt-6.2-sol", effort: "medium" },
+    heavy: { model: "gpt-6.2-sol", effort: "high" },
   });
   assert.deepEqual(loadConfig({ CODEX_ORCH_MODEL: "custom", CODEX_ORCH_EFFORT: "max" }).tiers, {
     light: { model: "gpt-6-luna", effort: "medium" },
@@ -165,7 +165,7 @@ test("implement light ; premier fix light, puis standard → heavy et palier exp
   const id = implement(cfg, { tier: "light" });
   let job = await finished(cfg, id, "light", "gpt-6-luna", "medium");
   assert.notEqual(lastRecord().args[1], "resume");
-  for (const [tier, model, effort] of [["light", "gpt-6-luna", "medium"], ["standard", "gpt-6.1-sol", "medium"], ["heavy", "gpt-6.1-sol", "high"]] as const) {
+  for (const [tier, model, effort] of [["light", "gpt-6-luna", "medium"], ["standard", "gpt-6.2-sol", "medium"], ["heavy", "gpt-6.2-sol", "high"]] as const) {
     const previous = job.tier;
     const previousModel = job.model;
     const text = toolFix(cfg, { job_id: id, failure_report_path: report });
@@ -200,7 +200,7 @@ test("implement : standard par défaut, réglages explicites prioritaires ou per
     { options: { tier: "light", model: "override" }, tier: "light", model: "override", effort: "medium" },
     { options: { tier: "light", effort: "high" }, tier: "light", model: "gpt-6-luna", effort: "high" },
     { options: { model: "override" }, model: "override", effort: "medium" },
-    { options: { effort: "medium" }, model: "gpt-6.1-sol", effort: "medium" },
+    { options: { effort: "medium" }, model: "gpt-6.2-sol", effort: "medium" },
   ];
   for (const c of cases) {
     const id = implement(custom, c.options);
