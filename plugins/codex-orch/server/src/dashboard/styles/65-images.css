@@ -1,0 +1,14 @@
+/* Image library follows the dashboard glass surfaces. */
+.image-group,.detail-images {border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px;background:var(--panel)}
+.image-group summary {cursor:pointer;overflow-wrap:anywhere}
+.image-group summary span {display:block;font-size:.85em;opacity:.7;margin-top:6px}
+.image-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));gap:12px;margin-top:16px}
+.image-thumb {min-width:0;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:inherit;cursor:pointer;text-align:left}
+.image-thumb img {width:100%;height:130px;object-fit:contain;display:block}
+.image-thumb span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.75rem;margin-top:8px}
+#imageViewer {box-sizing:border-box;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:20px;border:0;background:var(--bg);color:var(--text)}
+#imageViewer::backdrop {background:rgba(0,0,0,.85)}
+.image-viewer-body {height:100%;display:flex;flex-direction:column;gap:12px;min-width:0}
+#viewerImage {flex:1;min-height:0;width:100%;object-fit:contain}
+#viewerCaption {overflow-wrap:anywhere}
+.image-viewer-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:center}

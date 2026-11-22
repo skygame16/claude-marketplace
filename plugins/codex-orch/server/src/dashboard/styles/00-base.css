@@ -1,0 +1,77 @@
+/* 00-base: visual tokens, themes and document defaults. */
+@font-face { font-family: "Geist"; src: url("/assets/geist-sans.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/assets/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  color-scheme: light;
+  --space-4: 4px; --space-8: 8px; --space-12: 12px; --space-16: 16px;
+  --space-24: 24px; --space-32: 32px; --space-48: 48px; --space-64: 64px;
+  /* Every adjacent role grows by at least 1.25. */
+  --text-label: .75rem; --text-small: .9375rem; --text-body: 1.171875rem;
+  --text-card: 1.5rem; --text-section: 1.875rem; --text-screen: 2.375rem;
+  --font-display: "Geist", "Segoe UI Variable Display", "SF Pro Display", system-ui, sans-serif;
+  --font-body: "Geist", "Segoe UI Variable Text", "SF Pro Text", system-ui, sans-serif;
+  --mono: "Geist Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --radius: 12px; --radius-control: 8px; --radius-pill: 999px;
+  --bg: #f5f6fa; --panel: rgb(255 255 255 / .86); --panel-2: #e8ecf5;
+  --text: #161b2e; --muted: #515b73; --faint: var(--muted); --neutral: var(--muted);
+  --border: rgb(22 27 46 / .12); --line: var(--border); --border-hover: #7c87a3;
+  --hairline: 1px solid var(--line);
+  --reflection: inset 0 1px 0 rgb(255 255 255 / .75);
+  --shadow: 0 12px 32px rgb(22 27 46 / .10), var(--reflection);
+  --accent: #4b5bd6; --accent-soft: #e9edff; --on-accent: #ffffff;
+  --secondary: var(--cyan); --cyan: #08766e;
+  --ok: #146442; --ok-soft: #e3f3eb; --run: var(--ok); --run-soft: var(--ok-soft);
+  --warn: #805000; --warn-soft: #fff0d4; --err: #b32638; --err-soft: #ffeaee;
+  --info: #285f94; --info-soft: #e7f0fb; --neutral-soft: var(--panel-2);
+  --quota-low: var(--accent); --quota-mid: var(--warn); --quota-high: var(--err);
+  --opaque: #f9faff; --input: var(--accent); --cache: #586683; --output: var(--cyan);
+  --aurora: url("/assets/aurora-light.jpg");
+  --veil-top: rgb(245 246 250 / .72); --veil-bottom: rgb(235 239 250 / .88);
+  --p-light: 28%; --motion: 180ms; --ease: cubic-bezier(.2,.8,.2,1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #07080d; --panel: rgb(13 16 32 / .86); --panel-2: #191e32;
+    --text: #eef0ff; --muted: #adb6d0;
+    --border: rgb(255 255 255 / .08); --border-hover: #667295;
+    --reflection: inset 0 1px 0 rgb(255 255 255 / .12);
+    --shadow: 0 12px 32px rgb(0 0 0 / .28), var(--reflection);
+    --accent: #7c8cff; --accent-soft: #1c2443; --on-accent: #07080d;
+    --cyan: #4be3d6;
+    --ok: #3ddc97; --ok-soft: #102b24;
+    --warn: #f5b544; --warn-soft: #302616;
+    --err: #ff6b6b; --err-soft: #321b26;
+    --info: #9cbcff; --info-soft: #1c2943;
+    --opaque: #0d1020; --cache: #a3b0d0; --p-light: 78%;
+    --aurora: url("/assets/aurora.jpg");
+    --veil-top: rgb(7 8 13 / .55); --veil-bottom: rgb(13 16 32 / .85);
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-width: 0; }
+body {
+  color: var(--text); background: var(--bg);
+  min-height: 100vh;
+  background-image: linear-gradient(160deg, var(--veil-top), var(--veil-bottom)), var(--aurora);
+  background-size: cover; background-position: center top; background-attachment: fixed;
+  font: var(--text-body)/1.5 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 600; line-height: 1.25; letter-spacing: -.02em; }
+h1 { font-size: var(--text-screen); }
+h2 { font-size: var(--text-section); }
+h3, h4 { font-size: var(--text-card); }
+button, input, summary { -webkit-tap-highlight-color: transparent; }
+button, input { font-family: inherit; }
+[style*="--p-hue"] {
+  --project-color: hsl(var(--p-hue, 150) 55% var(--p-light));
+  --project-soft: hsl(var(--p-hue, 150) 55% 50% / .06);
+}
+[data-clock], [data-elapsed], [data-reset-at], [data-reset-date], [data-observed-at],
+.quota-value, .history-tokens, .history-duration, .consumption-total strong, .project-counter > span,
+.tab-count, .group-count, .stat-pill b, .stat-pill strong, .activity-copy strong,
+.consumption-project > strong, .segment-values, .uncached-detail > span, .model-share .row > strong {
+  font-family: var(--mono); font-variant-numeric: tabular-nums;
+}

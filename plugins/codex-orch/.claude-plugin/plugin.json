@@ -1,0 +1,8 @@
+{
+  "name": "codex-orch",
+  "version": "0.14.4",
+  "author": { "name": "valouvdi" },
+  "description": "Claude planifie, vérifie et valide ; Codex (abonnement ChatGPT, codex exec) écrit le code dans un git worktree isolé. Résultats compactés pour économiser les tokens de Claude.",
+  "license": "MIT",
+  "keywords": ["codex", "orchestration", "worktree", "delegation"]
+}

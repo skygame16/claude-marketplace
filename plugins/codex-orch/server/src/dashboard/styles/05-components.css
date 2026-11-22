@@ -1,0 +1,112 @@
+/* 05-components: the single shared recipe for each interactive component. */
+.card, .agent-card, .project, .quota-card, .detail, .empty,
+.consumption-total, .consumption-card, .legend-card, .legend-note,
+.review-card, .attention-item, .decision-card {
+  min-width: 0; padding: var(--space-24); border: var(--hairline);
+  border-radius: var(--radius); background: var(--panel);
+  box-shadow: var(--reflection);
+}
+/* Blur only panel surfaces, never the repeated history, event or review rows. */
+header, .project, .quota-card, .detail, .consumption-total, .consumption-card, .legend-card, .legend-note {
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+.attention-item { padding: 0; }
+.card, .agent-card, .project, .review-card {
+  transition: transform var(--motion) var(--ease), border-color var(--motion) var(--ease), box-shadow var(--motion) var(--ease);
+}
+.card.sel { border-color: var(--accent); background: var(--accent-soft); }
+.btn, button.stat-pill, button.project-chip, .activity-indicator, .quota-ring, .header-menu > summary {
+  min-height: 44px; cursor: pointer;
+  transition: transform var(--motion) var(--ease), background-color var(--motion) var(--ease), border-color var(--motion) var(--ease), box-shadow var(--motion) var(--ease);
+}
+button.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-8);
+  padding: var(--space-8) var(--space-16); border: var(--hairline); border-radius: var(--radius-control);
+  background: var(--panel); color: var(--text); font: 500 var(--text-small)/1.4 var(--font-body);
+  box-shadow: var(--reflection);
+}
+button.btn--primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.btn--secondary { background: var(--panel); color: var(--text); }
+button.btn--icon, button.refresh-quota { width: 44px; padding: var(--space-8); }
+button.btn[aria-pressed="true"], button.project-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+button.danger { color: var(--err); border-color: var(--err); }
+button:disabled { opacity: .65; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.badge, .model-chip, .project-chip, .stat-pill, .session-status.decision, .model-fallback {
+  display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0;
+  padding: var(--space-4) var(--space-8); border: var(--hairline); border-radius: var(--radius-pill);
+  background: var(--panel-2); color: var(--text); font-size: var(--text-label); font-weight: 600; line-height: 1.4;
+}
+.project-chip { background: var(--project-soft); }
+.project-dot { display: inline-block; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--project-color); }
+.s-running, .s-merged { color: var(--ok); background: var(--ok-soft); }
+.s-queued, .s-stale, .s-cancelled, .s-discarded, .badge.tier { color: var(--neutral); background: var(--neutral-soft); }
+.s-done, .s-fixing, .s-timeout, .s-quota, .stat-pill.review { color: var(--info); background: var(--info-soft); }
+.s-failed, .stat-pill.attention-required { color: var(--err); background: var(--err-soft); }
+.s-decision, .session-status.decision, .session-status.waiting, .stat-pill.attention-decision { color: var(--warn); background: var(--warn-soft); }
+/* State borders carry the same AA contrast as their label; panel edges are decorative. */
+.badge:is(.s-running, .s-merged, .s-done, .s-fixing, .s-timeout, .s-quota, .s-failed, .s-decision),
+.stat-pill:is(.review, .attention-required, .attention-decision), .session-status.decision { border-color: currentColor; }
+.icon, .kind-icon {
+  display: inline-block; width: 18px; height: 18px; vertical-align: middle; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+}
+.kind-icon, .badge .icon, .badge .provider-logo { width: 14px; height: 14px; }
+.dot, .conn::before, .activity-dot, .timeline-dot, .decision-light {
+  display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor;
+}
+.activity-indicator.is-active .activity-dot { background: var(--ok); }
+/* decisionHtml() emits this light only for sessions awaiting a reply. */
+.decision-light { background: var(--warn); }
+.agent-history-row, .attention-row, .project-event {
+  transition: background-color var(--motion) var(--ease), border-color var(--motion) var(--ease);
+}
+.project-event { display: grid; grid-template-columns: 8px minmax(0,1fr) auto; align-items: start; gap: var(--space-12); }
+.project-counter, .tab-count, .group-count { font-variant-numeric: tabular-nums; }
+.tab-count, .group-count { font-family: var(--mono); }
+.project-counter { background: transparent; color: var(--text); }
+.dashboard-tabs .btn, .period-selector .btn { background: transparent; border-color: transparent; }
+.dashboard-tabs [aria-selected="true"], .period-selector [aria-pressed="true"] {
+  color: var(--text); background: var(--panel-2); border-color: var(--border-hover);
+  box-shadow: var(--reflection), inset 0 -2px 0 var(--accent);
+}
+/* Active cards retain a static luminous edge when motion is reduced or masks are unavailable. */
+#activeAgents .agent-card { border-color: var(--accent); box-shadow: var(--reflection), inset 0 0 16px color-mix(in srgb, var(--accent) 8%, transparent); }
+@supports (mask-composite: exclude) {
+  #activeAgents .agent-card::before {
+    content: ""; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none;
+    background: conic-gradient(from 0deg, transparent 15%, var(--accent) 40%, var(--cyan) 50%, transparent 70%);
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+}
+.quota-fill { transition: none; }
+.agent-card { transition-property: border-color, box-shadow; }
+/* The ring is decorative and cannot intercept pointer or keyboard input. */
+.attention-item { position: relative; }
+.motion-decision-halo { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 2px var(--accent), 0 0 18px var(--accent-soft); }
+.tab-count, [data-motion-count] { display: inline-block; font-variant-numeric: tabular-nums; }
+.quota-value [data-motion-count] { min-width: 3ch; }
+.tab-count { min-width: max(2ch, calc(var(--counter-digits, 1) * 1ch)); }
+.toast { transition: opacity var(--motion) var(--ease); }
+@media (hover:hover) and (pointer:fine) {
+  :is(.card, .agent-card, .project, .review-card):hover { border-color: var(--border-hover); }
+  :is(.btn, button.stat-pill, button.project-chip, .activity-indicator, .quota-ring, .header-menu > summary):hover { background-color: var(--panel-2); border-color: var(--border-hover); }
+  button.btn--primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); color: var(--on-accent); }
+  button.danger:hover { background: var(--err-soft); }
+  :is(.agent-history-row, .attention-row):hover { background-color: var(--panel-2); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :is(.btn, button.stat-pill, button.project-chip, .activity-indicator, .quota-ring, .header-menu > summary):not(:disabled):active { transform: translateY(1px) scale(.985); }
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  :is(.card, .agent-card, .project, .review-card):hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+}
+@media (max-width:719px) {
+  .card, .agent-card, .project, .quota-card, .detail, .empty,
+  .consumption-total, .consumption-card, .legend-card, .legend-note, .review-card, .decision-card { padding: var(--space-16); }
+}
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

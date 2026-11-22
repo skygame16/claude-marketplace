@@ -1,0 +1,26 @@
+/* 50-history: geometry for daily lists; shared controls and hover in 05-components.css. */
+#historyPanel { min-width: 0; }
+#historyFilters { display: grid; gap: var(--space-12); }
+.history-filter-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
+.history-filter-label { width: 64px; flex: none; font-size: var(--text-small); color: var(--muted); }
+.history-filter-group > .project-chip { max-width: 100%; }
+.history-day { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); margin: var(--space-24) 0 var(--space-8); font-size: var(--text-small); color: var(--text); }
+.history-day-tokens { display: inline-flex; align-items: center; gap: var(--space-4); font-family: var(--mono); font-weight: 400; color: var(--muted); }
+.agent-history-list > section { display: flex; flex-direction: column; gap: var(--space-4); }
+#historyPanel .agent-history-row { grid-template-columns: 28px minmax(0,1fr) minmax(0,2fr) minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,1fr); }
+.agent-history-row > .mascot { width: 28px; height: 28px; }
+#historyPanel .agent-history-row > .project-chip { justify-self: start; max-width: 100%; }
+#historyPanel .agent-history-row > .badge { justify-self: start; max-width: 100%; overflow-wrap: anywhere; }
+.history-tokens, .history-duration { min-width: 0; display: inline-flex; gap: var(--space-4); align-items: center; font-family: var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.history-session { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+@media (max-width:899px) {
+  #historyPanel .agent-history-row { grid-template-columns: 28px minmax(0,1fr) minmax(0,1fr); gap: var(--space-8); }
+  #historyPanel .agent-history-row > .mascot { grid-column: 1; grid-row: 1 / 4; align-self: start; }
+  #historyPanel .agent-history-row > .project-chip { grid-column: 2 / -1; grid-row: 1; }
+  #historyPanel .agent-history-spec { grid-column: 2 / -1; grid-row: 2; white-space: normal; overflow-wrap: anywhere; }
+  #historyPanel .agent-history-row > .badge { grid-column: 2 / -1; grid-row: 3; }
+  #historyPanel .history-duration { grid-column: 2; grid-row: 4; }
+  #historyPanel .history-tokens { grid-column: 3; grid-row: 4; }
+  #historyPanel .history-session { grid-column: 2 / -1; grid-row: 5; }
+  .history-filter-label { width: 100%; }
+}

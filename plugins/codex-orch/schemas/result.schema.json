@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "codex-orch result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "summary", "files_changed", "commands_run", "open_questions"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["done", "partial", "blocked"],
+      "description": "done = spec entièrement implémentée ; partial = une partie reste ; blocked = impossible sans aide."
+    },
+    "summary": { "type": "string", "description": "Résumé factuel en 3 phrases maximum." },
+    "files_changed": { "type": "array", "items": { "type": "string" }, "description": "Chemins relatifs des fichiers créés ou modifiés." },
+    "commands_run": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "exit_code", "output_excerpt"],
+        "properties": {
+          "command": { "type": "string" },
+          "exit_code": { "type": "integer", "description": "Code de retour réel observé." },
+          "output_excerpt": { "type": "string", "description": "Au plus 5 lignes de la sortie réelle (erreurs en priorité)." }
+        }
+      }
+    },
+    "open_questions": { "type": "array", "items": { "type": "string" } }
+  }
+}

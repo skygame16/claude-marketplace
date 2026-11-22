@@ -1,0 +1,39 @@
+# codex-orch : règles execpolicy (format Starlark, fonctionnalité expérimentale de Codex).
+# Installées dans ~/.codex/rules/ par /codex-orch:setup, avec votre accord.
+# Elles s'appliquent aussi à votre usage normal de Codex. Pour les retirer :
+# supprimez ~/.codex/rules/codex-orch.rules.
+
+prefix_rule(
+    pattern = ["rm", ["-rf", "-fr", "-Rf", "-rF", "-r", "-R", "--recursive"]],
+    decision = "forbidden",
+    justification = "codex-orch : suppression récursive interdite. Supprimez les fichiers un par un.",
+    match = [["rm", "-rf", "src"], ["rm", "-r", "build"]],
+    not_match = [["rm", "file.txt"]],
+)
+
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "forbidden",
+    justification = "codex-orch : jamais de push. L'orchestrateur fusionne localement après validation.",
+    match = [["git", "push", "origin", "main"]],
+)
+
+prefix_rule(
+    pattern = ["git", "reset", "--hard"],
+    decision = "forbidden",
+    justification = "codex-orch : git reset --hard interdit, il détruit le travail en cours.",
+)
+
+prefix_rule(
+    pattern = ["git", ["checkout", "switch"]],
+    decision = "forbidden",
+    justification = "codex-orch : ne change pas de branche ; tu travailles dans un worktree dédié. Pour annuler un fichier, réécris-le.",
+    match = [["git", "checkout", "main"], ["git", "switch", "-c", "x"]],
+    not_match = [["git", "status"]],
+)
+
+prefix_rule(
+    pattern = ["git", "worktree", ["remove", "prune", "move"]],
+    decision = "forbidden",
+    justification = "codex-orch : la gestion des worktrees appartient à l'orchestrateur.",
+)

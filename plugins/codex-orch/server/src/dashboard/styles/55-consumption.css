@@ -1,0 +1,52 @@
+/* 55-consumption: component geometry; shared recipes in 05-components.css. */
+.view-panel { grid-column: 1 / -1; min-width: 0; padding-top: var(--space-24); }
+.consumption-total { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-16); margin-bottom: var(--space-16); }
+.consumption-card { min-width: 0; }
+.legend-card { min-width: 0; }
+.legend-note { min-width: 0; }
+.consumption-total strong { font-size: var(--text-screen); line-height: 1.2; letter-spacing: -.04em; }
+#consumptionPanel .page-heading > p { display: none; }
+.consumption-total p { margin: var(--space-4) 0 0; color: var(--muted); }
+.period-selector { display: flex; padding: var(--space-4); gap: var(--space-4); border: var(--hairline); border-radius: var(--radius-control); }
+.consumption-card h3 { margin: 0; font-size: var(--text-card); font-family: var(--font-display); font-weight: 600; }
+.legend-note h3 { margin: 0; font-size: var(--text-card); font-family: var(--font-display); font-weight: 600; }
+.consumption-card .section-heading { align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-12); margin-bottom: var(--space-16); }
+.segment-legend { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-16); font-size: var(--text-small); color: var(--muted); }
+.segment-legend span { display: inline-flex; align-items: center; gap: var(--space-4); }
+.segment-key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--input); }
+.segment-key.cache { background: var(--cache); }
+.segment-key.output { background: var(--output); }
+.consumption-project { display: grid; grid-template-columns: 32px minmax(100px,1fr) minmax(0,2fr) 80px; align-items: center; gap: var(--space-8) var(--space-16); padding: var(--space-8) 0; border-top: var(--hairline); font-size: var(--text-small); }
+.consumption-project .project-name { overflow-wrap: anywhere; font-weight: 600; }
+.consumption-project > strong { text-align: right; }
+.project-segments { min-width: 0; }
+.uncached-detail { margin-top: var(--space-8); }
+.uncached-detail > span, .segment-values { display: block; color: var(--muted); font-size: var(--text-label); overflow-wrap: anywhere; }
+.uncached-detail > span { margin-bottom: var(--space-4); }
+.segment-values { margin-top: var(--space-4); }
+.segment-track { display: flex; height: 16px; background: var(--line); border-radius: var(--radius-control); overflow: hidden; }
+.uncached-track { height: 8px; }
+.segment-track span { flex: none; background: var(--input); }
+.segment-track .cache { background: var(--cache); }
+.segment-track .output { background: var(--output); }
+.consumption-charts { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-16); margin-top: var(--space-16); }
+.histogram { position: relative; display: flex; align-items: stretch; gap: var(--space-4); height: 180px; padding-top: var(--space-16); border-bottom: var(--hairline); }
+.histogram::before { content: ""; position: absolute; inset: 50% 0 auto; border-top: var(--hairline); pointer-events: none; }
+.histogram::after { content: "0"; position: absolute; bottom: 28px; left: 0; color: var(--muted); font-size: var(--text-label); transform: translateX(-100%); }
+.histogram-column { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: flex-end; align-items: center; gap: var(--space-8); }
+.histogram-bar { width: 100%; max-width: 48px; min-height: 0; background: var(--input); border-radius: var(--radius-control); }
+.histogram-column small { color: var(--muted); font-size: var(--text-label); white-space: nowrap; }
+.histogram-column:first-child small { align-self: flex-start; }
+.histogram-column:last-child small { align-self: flex-end; }
+.project-segments:focus-visible, .histogram-column:focus-visible, .model-share:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.model-share { margin-top: var(--space-16); }
+.model-share .row { justify-content: space-between; font-size: var(--text-small); margin-bottom: var(--space-4); overflow-wrap: anywhere; }
+.model-share .token-track > span { background: var(--input); }
+@media (max-width:719px) {
+  .consumption-project .project-segments { grid-column: 2 / -1; grid-row: 2; }
+  .histogram-column small:not(.major-tick) { visibility: hidden; }
+}
+.histogram-column { position: relative; }
+.histogram-column[data-tip]:is(:hover, :focus-visible)::after { content: attr(data-tip); position: absolute; z-index: 2; bottom: calc(100% - var(--space-8)); left: 50%; transform: translateX(-50%); padding: var(--space-4) var(--space-8); border: var(--hairline); border-radius: var(--radius-control); background: var(--opaque); color: var(--text); font-size: var(--text-small); white-space: nowrap; pointer-events: none; }
+.histogram-column:first-child[data-tip]:is(:hover, :focus-visible)::after { left: 0; transform: none; }
+.histogram-column:last-child[data-tip]:is(:hover, :focus-visible)::after { left: auto; right: 0; transform: none; }

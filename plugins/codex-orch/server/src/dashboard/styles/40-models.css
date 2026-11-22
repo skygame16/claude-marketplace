@@ -1,0 +1,15 @@
+/* 40-models: component geometry; shared recipes in 05-components.css. */
+.model-chip { overflow-wrap: anywhere; }
+.effort { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); font-size: var(--text-small); color: var(--text); }
+.effort-bars { display: inline-flex; align-items: end; gap: var(--space-4); height: 18px; }
+.effort-bars i { width: 5px; height: 8px; border: 1px solid var(--muted); border-radius: var(--radius-control); background: var(--neutral-soft); }
+.effort-bars i:nth-child(2) { height: 10px; }
+.effort-bars i:nth-child(3) { height: 12px; }
+.effort-bars i:nth-child(4) { height: 15px; }
+.effort-bars i:nth-child(5) { height: 18px; }
+.effort-bars .filled { background: var(--effort-color); border-color: var(--effort-color); }
+.effort-1 { --effort-color: var(--run); }
+.effort-2 { --effort-color: var(--cyan); }
+.effort-3 { --effort-color: var(--secondary); }
+.effort-4 { --effort-color: var(--accent); }
+.effort-5 { --effort-color: var(--accent); }

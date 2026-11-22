@@ -1,0 +1,88 @@
+<!-- Dashboard document skeleton and inline insertion markers; globals: none. -->
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codex-orch · Tableau de bord</title>
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#121412">
+<link rel="apple-touch-icon" href="/assets/icon-192.png">
+<link rel="icon" type="image/png" href="/assets/mark.png">
+<style>
+<!-- DASHBOARD_STYLES -->
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/assets/mark.png" width="28" height="28" alt=""><h1><span class="brand-name">codex-orch</span><svg class="brand-wordmark" width="82" height="20" viewBox="0 0 86 21" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="orchWordmark" x1="0" y1="0" x2="1" y2=".4"><stop class="brand-stop-text"/><stop class="brand-stop-accent" offset=".65"/><stop class="brand-stop-cyan" offset="1"/></linearGradient></defs>
+    <g fill="none" stroke="url(#orchWordmark)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 2C4.5 2 2 5 2 10.5S4.5 19 10 19s8-3 8-8.5S15.5 2 10 2Z"/>
+      <path d="M26 19V2h7c4 0 6 2 6 5s-2 5-6 5h-7m7 0 7 7"/>
+      <path d="M61 4c-2-1.5-4-2-6.5-2C49 2 47 5.5 47 10.5s2 8.5 7.5 8.5c2.5 0 4.5-.5 6.5-2"/>
+      <path d="M69 2v17m14-17v17M69 10.5h14"/>
+    </g><circle class="brand-node" cx="10" cy="10.5" r="2.4"/>
+  </svg></h1></div>
+  <button class="activity-indicator" id="activityIndicator" aria-label="Voir les agents au travail"></button>
+  <div class="header-quotas" id="headerQuotas" aria-label="Quotas restants"></div>
+  <div class="header-actions"><button class="stat-pill attention-decision" id="attentionStats" hidden></button><details class="header-menu" id="headerMenu"><summary aria-label="Options du tableau de bord">⋯</summary><div class="menu-panel">
+    <span class="conn" id="conn" role="status">connexion…</span>
+    <div class="stats" id="stats" aria-label="Indicateurs des tâches"></div>
+    <button class="btn" id="alerts" aria-label="Alertes" aria-pressed="false">Alertes</button>
+    <button class="btn" id="install" hidden>Installer l'application</button>
+    <label class="toggle"><input type="checkbox" id="showClosed"> Inclure les projets inactifs</label>
+    <span class="access-user" id="accessUser" hidden></span>
+  </div></details></div>
+</header>
+<nav class="dashboard-tabs" id="dashboardTabs" role="tablist" aria-label="Vues du tableau de bord">
+  <button class="btn" id="liveTab" role="tab" aria-selected="true" aria-controls="livePanel list" tabindex="0" data-tab="direct">En direct <span class="tab-count">0</span></button>
+  <button class="btn" id="historyTab" role="tab" aria-selected="false" aria-controls="historyPanel" tabindex="-1" data-tab="historique">Historique 0</button>
+  <button class="btn" id="consumptionTab" role="tab" aria-selected="false" aria-controls="consumptionPanel" tabindex="-1" data-tab="consommation">Consommation</button>
+  <button class="btn" id="imagesTab" role="tab" aria-selected="false" aria-controls="imagesPanel" tabindex="-1" data-tab="images">Images</button>
+  <button class="btn" id="quotasTab" role="tab" aria-selected="false" aria-controls="quotasPanel" tabindex="-1" data-tab="quotas">Quotas</button>
+  <button class="btn" id="legendTab" role="tab" aria-selected="false" aria-controls="legendPanel" tabindex="-1" data-tab="legende">Légende</button>
+</nav>
+<div class="banner quota" id="offline" role="status" hidden>Hors ligne · Dernier tableau de bord enregistré</div>
+<div id="livePanel" role="tabpanel" aria-labelledby="liveTab">
+<section class="overview" id="attention" aria-labelledby="attentionTitle"><div class="section-heading" id="attentionHeading"><h2 id="attentionTitle">À toi de répondre</h2><span id="attentionStatus" role="status" aria-live="polite"></span></div><div class="attention-list" id="attentionList"></div></section>
+<section class="overview" id="agents" aria-labelledby="agentsTitle">
+  <div class="section-heading"><h2 id="agentsTitle" tabindex="-1">Agents au travail <span class="group-count" id="agentsCount">0</span></h2></div>
+  <div class="agent-grid" id="activeAgents"></div>
+  <section id="reviewAgentsPanel" aria-labelledby="reviewAgentsTitle" hidden><h3 class="agents-subheading" id="reviewAgentsTitle">En vérification par Claude <span class="group-count" id="reviewAgentsCount">0</span></h3><div id="reviewAgents"></div></section>
+</section>
+<div class="workspace-heading section-heading" id="projectsTitle"><h2>Projets</h2><details class="project-filter-menu"><summary>Filtrer les projets</summary><div class="project-filters" id="projectFilters" aria-label="Filtrer par projet"></div></details></div>
+</div>
+<main aria-label="Projets, historique et détail de la tâche">
+  <div class="list" id="list"></div>
+  <section id="historyPanel" role="tabpanel" aria-labelledby="historyTab" hidden>
+    <div class="section-heading"><h2>Historique</h2></div>
+    <div class="project-filters" id="historyFilters" aria-label="Filtrer l’historique par projet"></div>
+    <div class="agent-history-list" id="recentAgents"></div>
+  </section>
+  <section class="view-panel" id="consumptionPanel" role="tabpanel" aria-labelledby="consumptionTab" hidden>
+    <div class="page-heading"><h2 id="consumptionTitle">Consommation</h2><p>Tokens d'entrée, de cache et de sortie par projet et par modèle.</p></div>
+    <div class="consumption-total"><div><strong id="consumptionTotal">0</strong><p id="consumptionPeriod">tokens sur 7 jours</p></div><div class="period-selector" id="consumptionPeriods" role="group" aria-label="Période de consommation"><button class="btn" data-period="24h" aria-pressed="false">24 h</button><button class="btn" data-period="7d" aria-pressed="true">7 j</button><button class="btn" data-period="30d" aria-pressed="false">30 j</button></div></div>
+    <p class="note" id="consumptionIncomplete" role="status" hidden></p>
+    <section class="consumption-card" aria-labelledby="consumptionProjectsTitle"><div class="section-heading"><h3 id="consumptionProjectsTitle">Par projet</h3><div class="segment-legend"><span><i class="segment-key"></i>Entrée hors cache</span><span><i class="segment-key cache"></i>Cache</span><span><i class="segment-key output"></i>Sortie</span></div></div><div id="consumptionProjects"></div></section>
+    <div class="consumption-charts"><section class="consumption-card" aria-labelledby="consumptionDailyTitle"><h3 id="consumptionDailyTitle">Activité quotidienne</h3><p class="note" id="consumptionDailyScale"></p><div class="histogram" id="consumptionDaily"></div></section><section class="consumption-card" aria-labelledby="consumptionModelsTitle"><h3 id="consumptionModelsTitle">Par modèle</h3><div id="consumptionModels"></div></section></div>
+  </section>
+  <section class="view-panel" id="imagesPanel" role="tabpanel" aria-labelledby="imagesTab" hidden><div class="page-heading"><h2>Images</h2></div><div id="imageLibrary"></div></section>
+  <section class="view-panel" id="quotasPanel" role="tabpanel" aria-labelledby="quotasTab" hidden>
+    <div class="page-heading"><h2 id="quotaTitle">Quotas</h2><p>Vos limites d'usage, leur évolution et les prochaines réinitialisations.</p></div><div class="quota-grid" id="quotas"></div>
+    <div class="overview-error" id="overviewError" role="status"></div>
+  </section>
+  <section class="view-panel" id="legendPanel" role="tabpanel" aria-labelledby="legendTab" hidden>
+    <div class="page-heading"><h2>Légende des agents</h2><p>Une seule chose t'attend : répondre à Claude quand il te pose une question. Le reste, Claude et Codex le font.</p></div><div class="legend-grid" id="legendStates"></div><div class="legend-notes" id="legendNotes"></div>
+  </section>
+  <div class="detail-resizer" id="detailResizer" role="separator" aria-orientation="vertical" aria-label="Largeur de la liste des projets et du détail" aria-valuemin="25" aria-valuemax="75" aria-valuenow="58" tabindex="0" title="Glisser pour redimensionner · double-clic pour revenir à la taille par défaut"></div>
+  <section class="detail" id="detail" aria-label="Détail de la tâche" hidden></section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="imageViewer" aria-label="Visionneuse"><div class="image-viewer-body"><img id="viewerImage" alt=""><p id="viewerCaption"></p><div class="image-viewer-actions"><button class="btn" id="imagePrevious">Précédent</button><button class="btn" id="imageNext">Suivant</button><button class="btn" id="imageJob">Ouvrir le job</button><button class="btn" id="imageClose">Fermer</button></div></div></dialog>
+<script>
+<!-- DASHBOARD_VENDOR -->
+<!-- DASHBOARD_SCRIPTS -->
+</script>
+</body>
+</html>

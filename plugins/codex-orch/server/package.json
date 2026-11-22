@@ -1,0 +1,23 @@
+{
+  "name": "codex-orch-server",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "pretest": "node build.mjs",
+    "test": "node --test \"test/*.test.ts\"",
+    "test:unit": "node --test test/access.test.ts test/dashboard-assembly.test.ts test/dashboard-navigation.test.ts test/dashboard-task-views.test.ts test/job-store.test.ts test/pwa.test.ts test/quota-history.test.ts test/statusline-install.test.ts",
+    "test:browser": "node --test test/dashboard-mobile.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

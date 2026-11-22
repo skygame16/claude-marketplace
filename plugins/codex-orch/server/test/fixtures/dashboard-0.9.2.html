@@ -1,0 +1,1853 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codex-orch · Tableau de bord</title>
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#0B1120">
+<link rel="apple-touch-icon" href="/assets/icon-192.png">
+<link rel="icon" type="image/png" href="/assets/mark.png">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #F1F5F9; --panel: #FFFFFF; --panel-2: #E8EEF5;
+  --border: #CBD5E1; --line: #CBD5E1;
+  --text: #0F172A; --muted: #475569; --faint: #475569; --neutral: #475569;
+  --accent: #1D4ED8; --secondary: #6D28D9; --cyan: #155E75; --accent-soft: #DBEAFE;
+  --ok: #166534; --ok-soft: #dcfce7; --warn: #854d0e; --warn-soft: #fef3c7;
+  --err: #b91c1c; --err-soft: #fee2e2; --run: #155e75; --run-soft: #cffafe;
+  --neutral-soft: #e8eaf3; --quota-low: #166534; --quota-mid: #1D4ED8; --quota-high: #b91c1c;
+  --info: #155E75; --info-soft: #E0F2FE;
+  --opaque: #FFFFFF; --input: #1D4ED8; --cache: #6D28D9; --output: #155E75;
+  --shadow: none;
+  --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --radius: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0B1120; --panel: #0F172A; --panel-2: #131D2E;
+    --border: #263247; --line: #263247;
+    --text: #F1F5F9; --muted: #A5B4CB; --faint: #A5B4CB; --neutral: #94A3B8;
+    --accent: #60A5FA; --secondary: #A78BFA; --cyan: #22D3EE; --accent-soft: #182E4E;
+    --ok: #34D399; --ok-soft: #12352D; --warn: #FBBF24; --warn-soft: #3C301D;
+    --err: #F87171; --err-soft: #42232C; --run: #34D399; --run-soft: #12352D;
+    --neutral-soft: #263247; --quota-low: #34D399; --quota-mid: #60A5FA; --quota-high: #F87171;
+    --info: #67E8F9; --info-soft: #163747;
+    --opaque: #0F172A; --input: #60A5FA; --cache: #A78BFA; --output: #22D3EE;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-width: 0; }
+body {
+  color: var(--text); background: var(--bg);
+  font: 14px/1.5 Inter, "SF Pro Text", "Segoe UI Variable", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--bg);
+}
+header, .quota-card, .project, .card, .agent-card, .detail, .empty {
+  background: var(--panel);
+  border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 16px 24px; border-width: 0 0 1px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand img { width: 40px; height: 40px; }
+h1 { font-size: 19px; line-height: 1.2; margin: 0; font-weight: 700; letter-spacing: -.04em; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); font-size: 12px; }
+.spacer { flex: 1; }
+label.toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); font-size: 12px; cursor: pointer; }
+input[type="checkbox"] { accent-color: #7C3AED; width: 18px; height: 18px; flex-shrink: 0; }
+.conn { display: flex; align-items: center; gap: 8px; max-width: 100%; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+.conn::before { content: ""; width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: var(--ok); }
+.conn.bad { color: var(--err); }
+.conn.bad::before { background: var(--err); }
+.access-user { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
+.overview, main, .workspace-heading { max-width: 1680px; margin: 0 auto; }
+.overview { padding: 24px 24px 0; }
+.section-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 12px; }
+.section-heading h2 { font-size: 15px; margin: 0; letter-spacing: -.02em; }
+.section-heading p { font-size: 12px; color: var(--muted); margin: 0; }
+#agents .section-heading { justify-content: space-between; }
+.agents-subheading { font-size: 13px; margin: 0 0 8px; }
+.agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.agent-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; width: 100%; border-radius: var(--radius); padding: 16px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.agent-card:hover { border-color: var(--accent); background-color: var(--panel-2); }
+.agent-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.agent-info { flex: 1; min-width: 0; }
+.agent-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; font-weight: 650; line-height: 1.4; }
+.agent-subtitle { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.agent-activity { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.agent-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: auto; font-size: 12px; color: var(--muted); }
+.agent-footer .model-chip { max-width: 100%; font-size: 12px; }
+.agent-card .s-fixing { background: var(--run-soft); color: var(--run); }
+.agent-robot { display: block; flex-shrink: 0; width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.agent-robot.robot-live { color: var(--accent); }
+.agent-robot.robot-ok { color: var(--ok); }
+.agent-robot.robot-error { color: var(--err); }
+.agent-robot.robot-quota { color: var(--info); }
+.robot-live .robot-antenna { animation: agent-pulse 2s ease-in-out infinite; }
+.robot-live .robot-eyes { transform-box: fill-box; transform-origin: center; animation: agent-blink 4s infinite; }
+@keyframes agent-pulse { 50% { opacity: .35; } }
+@keyframes agent-blink { 0%, 44%, 48%, 100% { transform: scaleY(1); } 46% { transform: scaleY(.1); } }
+.agent-empty { grid-column: 1 / -1; }
+.agent-empty .agent-robot { margin: 0 auto 12px; }
+.agent-history { margin-top: 16px; }
+.agent-history .section-heading h3 { font-size: 13px; margin: 0; }
+.agent-history-list { display: flex; flex-direction: column; gap: 4px; }
+button.agent-history-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, .45fr) auto auto auto; align-items: center; gap: 8px 12px; width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--text); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.agent-history-row:hover { border-color: var(--line); background: var(--panel-2); }
+.agent-history-row .agent-robot { width: 20px; height: 20px; }
+.agent-history-spec, .agent-history-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-history-spec { font-weight: 600; }
+.agent-history-project, .agent-age { color: var(--muted); }
+.agent-review { color: var(--info); }
+.quota-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
+.quota-card { min-width: 0; border-radius: var(--radius); padding: 12px 16px; overflow-wrap: anywhere; }
+.quota-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.quota-heading h2 { font-size: 16px; margin: 0; letter-spacing: -.02em; }
+.provider-logo { display: inline-block; flex-shrink: 0; vertical-align: middle; color: var(--text); }
+.icon { display: inline-block; width: 18px; height: 18px; vertical-align: middle; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.quota-heading .btn { margin-left: auto; }
+.quota-window { margin-top: 10px; display: grid; align-items: center; }
+.quota-value { color: var(--text); font-size: 18px; font-weight: 650; line-height: 1.2; letter-spacing: -.025em; text-align: right; }
+.quota-value small { font-size: 12px; }
+.quota-state { font-size: 12px; color: var(--quota-low); }
+.quota-state.mid { color: var(--quota-mid); } .quota-state.high { color: var(--quota-high); }
+.quota-track { height: 6px; border-radius: 999px; background: var(--neutral-soft); overflow: hidden; }
+.quota-fill { height: 100%; width: 100%; background: var(--quota-low); transform-origin: left; transition: transform 200ms ease; }
+.quota-fill.mid { background: var(--quota-mid); } .quota-fill.high { background: var(--quota-high); }
+.quota-window > .note { margin: 0; }
+.quota-missing { grid-column: 2 / -1; }
+.quota-trend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; grid-column: 2 / -1; min-width: 0; }
+.sparkline { width: 90px; height: 22px; flex-shrink: 0; color: var(--quota-low); }
+.sparkline.mid { color: var(--quota-mid); } .sparkline.high { color: var(--quota-high); }
+.quota-forecast { font-size: 12px; color: var(--muted); } .quota-forecast.warn { color: var(--info); }
+.project-cost { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.cost-summary { min-width: 0; border-top: 1px solid var(--line); padding-top: 12px; overflow-wrap: anywhere; }
+.overview-error { color: var(--err); font-size: 13px; margin-top: 8px; }
+.overview-error:empty { display: none; }
+.project-filters { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.project-filters .btn { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.project { min-width: 0; border-radius: var(--radius); padding: 16px; overflow-wrap: anywhere; }
+.project h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.project-path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.project-counters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.project-counter { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: var(--neutral-soft); color: var(--muted); }
+.project-counter.working, .project-counter.decision { background: var(--accent-soft); color: var(--accent); }
+.project-counter.review { background: var(--info-soft); color: var(--info); }
+.project-counter.waiting { background: var(--err-soft); color: var(--err); }
+.project-counter .agent-robot { width: 16px; height: 16px; }
+.project[open] { grid-column: 1 / -1; }
+.project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; min-width: 0; }
+.project h4 { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 16px 0 8px; }
+.project-jobs { display: flex; flex-direction: column; gap: 8px; }
+.inactive-projects { min-width: 0; }
+.inactive-projects, .cost-summary, .list > .empty { grid-column: 1 / -1; }
+.stat-pill { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; background: var(--panel-2); color: var(--text); font-size: 12px; }
+button.stat-pill { font: inherit; font-size: 12px; cursor: pointer; }
+.stat-pill.review { color: var(--info); background: var(--info-soft); }
+.session-list { display: flex; flex-direction: column; gap: 8px; }
+.session-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.session-note { margin: 2px 0 6px 24px; font-size: 12.5px; line-height: 1.4; color: var(--muted, inherit); opacity: .85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.session-name { flex: 1 1 150px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.session-info, .session-status { color: var(--muted); font-size: 12px; min-width: 0; }
+.session-status { display: inline-flex; align-items: center; gap: 8px; }
+.session-status.busy { color: var(--run); } .session-status.idle { color: var(--ok); }
+.banner { margin: 16px 24px 0; padding: 12px 16px; border-radius: 16px; font-size: 13px; overflow-wrap: anywhere; }
+.banner.quota { background: var(--info-soft); color: var(--info); }
+.workspace-heading { padding: 24px 24px 0; }
+main { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; padding: 12px 24px 32px; align-items: start; }
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; min-width: 0; }
+.card { border-radius: var(--radius); padding: 16px; cursor: pointer; text-align: left; color: inherit; font: inherit; width: 100%; min-width: 0; transition: border-color 180ms, background 180ms, box-shadow 180ms; }
+.card:hover { border-color: var(--accent); background-color: var(--panel-2); }
+.card.sel { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent), var(--shadow); }
+.card > .row { flex-wrap: wrap; }
+.card .meta, .err-line { overflow-wrap: anywhere; }
+.err-line { display: block; }
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.title { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.meta { color: var(--muted); font-size: 12px; margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.err-line { margin-top: 8px; font-size: 13px; color: var(--err); }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.badge.tier { background: var(--neutral-soft); color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
+.tier-rise { display: block; margin-top: 4px; color: var(--info); font-size: 12px; }
+.s-running, .s-queued { background: var(--run-soft); color: var(--run); }
+.s-merged { background: var(--ok-soft); color: var(--ok); }
+.s-done { background: var(--info-soft); color: var(--info); }
+.s-failed { background: var(--err-soft); color: var(--err); }
+.s-timeout, .s-quota { background: var(--info-soft); color: var(--info); }
+.s-cancelled, .s-discarded { background: var(--neutral-soft); color: var(--muted); }
+.dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: currentColor; }
+.s-running .dot, .session-status.busy .dot { animation: breathe 2s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .4; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes arrive-fade { from { opacity: 0; } to { opacity: 1; } }
+.overview, .workspace-heading { animation: arrive 220ms ease-out both; }
+main { animation: arrive-fade 220ms ease-out backwards; } /* sans transform : le détail mobile en position fixe doit couvrir l'écran */
+.workspace-heading { animation-delay: 60ms; } main { animation-delay: 120ms; }
+.project.is-new { animation: arrive 200ms ease-out both; }
+button.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 12px; min-height: 44px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; transition: background 180ms, border-color 180ms; }
+button:focus-visible, summary:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+button.btn:hover, button.btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+button.danger { color: var(--err); border-color: var(--err); }
+button.danger:hover { background: var(--err-soft); }
+button.btn:disabled { opacity: .65; cursor: default; }
+button.refresh-quota { width: 32px; min-height: 32px; padding: 4px; }
+.detail { border-radius: var(--radius); padding: 24px; min-width: 0; }
+.detail h2 { font-size: 18px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; letter-spacing: -.025em; min-width: 0; }
+.detail h3 { font-size: 12px; text-transform: none; letter-spacing: .08em; color: var(--muted); margin: 24px 0 12px; font-weight: 650; }
+.kv { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 8px 16px; font-size: 13px; margin-top: 16px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+.mono { font-family: var(--mono); font-size: 12px; }
+pre { margin: 0; font-family: var(--mono); font-size: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; overflow: auto; max-height: 360px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.events { list-style: none; margin: 0; padding: 0; font-family: var(--mono); font-size: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; max-height: 300px; overflow: auto; }
+.events li { padding: 8px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; color: var(--muted); }
+.events li:last-child { border-bottom: 0; color: var(--text); font-weight: 600; }
+table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 12px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+th { color: var(--muted); font-weight: 600; }
+.code-ok { color: var(--ok); } .code-bad { color: var(--err); }
+details summary { cursor: pointer; min-height: 44px; color: var(--muted); font-size: 13px; padding: 8px 0; }
+.empty { color: var(--muted); padding: 32px 24px; text-align: center; border-radius: var(--radius); }
+.empty .icon { width: 32px; height: 32px; margin-bottom: 12px; color: var(--accent); }
+.empty strong { display: block; color: var(--text); margin-bottom: 8px; }
+.toast { position: fixed; z-index: 10; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); box-shadow: var(--shadow); padding: 12px 16px; border-radius: 12px; font-size: 13px; max-width: calc(100% - 32px); overflow-wrap: anywhere; opacity: 0; pointer-events: none; transition: opacity 200ms; }
+.toast.show { opacity: 1; }
+.note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+.files { margin: 8px 0 0; padding-left: 20px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+@supports not (backdrop-filter: blur(1px)) {
+  header, .quota-card, .project, .card, .agent-card, .detail, .empty { background: var(--opaque); }
+}
+@media (max-width: 1000px) {
+  header { gap: 8px 16px; }
+  header .stats { flex: 1 1 50%; }
+}
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 600px) {
+  header { padding: 16px; }
+  .overview { padding: 16px 16px 0; }
+  .workspace-heading { padding: 24px 16px 0; }
+  main { padding: 12px 16px 24px; }
+  .quota-grid { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .agent-grid { grid-template-columns: minmax(0,1fr); }
+  .list, .project-grid { grid-template-columns: minmax(0,1fr); }
+  button.agent-history-row { grid-template-columns: 20px minmax(0,1fr) auto; gap: 4px 8px; }
+  .agent-history-project { grid-column: 2; grid-row: 2; }
+  .agent-age { grid-column: 2; grid-row: 3; }
+  .agent-review { grid-column: 3; grid-row: 2 / 4; }
+  .quota-card, .project, .detail { padding: 16px; }
+  button.refresh-quota { width: 44px; min-height: 44px; }
+  button.stat-pill { min-height: 44px; }
+  .stats { width: 100%; }
+  .banner { margin: 12px 16px 0; }
+  .kv { grid-template-columns: minmax(0,1fr) minmax(0,2fr); gap: 8px; }
+  .card, .session-row, details summary { min-height: 44px; }
+  .runs-table, .runs-table tbody { display: block; }
+  .runs-table thead { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .runs-table tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .runs-table td { display: block; border: 0; }
+  .runs-table td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+.model-settings { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-top:10px; min-width:0; }
+.model-chip { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border:1px solid var(--line); border-radius:999px; background:var(--panel-2); font-size:13px; font-weight:650; overflow-wrap:anywhere; min-width:0; }
+.effort { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; color:var(--text); }
+.effort-bars { display:inline-flex; align-items:end; gap:3px; height:18px; }
+.effort-bars i { width:5px; height:8px; border:1px solid var(--muted); border-radius:2px; background:var(--neutral-soft); }
+.effort-bars i:nth-child(2) { height:10px; } .effort-bars i:nth-child(3) { height:12px; } .effort-bars i:nth-child(4) { height:15px; } .effort-bars i:nth-child(5) { height:18px; }
+.effort-bars .filled { background:var(--effort-color); border-color:var(--effort-color); }
+.effort-1 { --effort-color:var(--run); } .effort-2 { --effort-color:var(--cyan); } .effort-3 { --effort-color:var(--secondary); } .effort-4, .effort-5 { --effort-color:var(--accent); }
+.detail > .model-settings .model-chip { font-size:16px; padding:6px 12px; } .detail > .model-settings .effort { font-size:14px; }
+.model-fallback { color:var(--info); background:var(--info-soft); border-radius:8px; padding:3px 8px; font-size:12px; }
+.session-status.waiting, .stat-pill.attention-required { color:var(--err); background:var(--err-soft); }
+.attention-list { display:flex; flex-direction:column; gap:8px; }
+button.attention-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; width:100%; min-width:0; min-height:44px; padding:12px; text-align:left; font:inherit; color:var(--text); border:1px solid var(--line); border-radius:12px; background:var(--panel-2); cursor:pointer; }
+.attention-name { font-weight:650; overflow-wrap:anywhere; min-width:0; }
+.attention-excerpt { flex:1 1 100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:12px; }
+/* Décision à prendre : un choix à faire, pas une erreur. Violet, question mise en avant. */
+.s-decision, .session-status.decision, .stat-pill.attention-decision { color:var(--accent); background:var(--accent-soft); }
+.session-status.decision { padding:2px 8px; border-radius:999px; font-weight:600; gap:4px; }
+.decision-icon { width:14px; height:14px; flex:none; }
+button.attention-row.decision { border-color:color-mix(in srgb, var(--accent) 45%, transparent); box-shadow:inset 3px 0 0 var(--accent); }
+.attention-ask { flex:1 1 100%; min-width:0; font-size:14px; font-weight:600; line-height:1.4; color:var(--text); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.decision-card { margin:4px 0 8px 24px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, var(--accent-soft) 70%, transparent); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent); box-shadow:inset 3px 0 0 var(--accent); }
+.decision-card .decision-ask { margin:0; font-size:14px; font-weight:600; line-height:1.4; color:var(--text); overflow-wrap:anywhere; }
+.decision-card .decision-context { margin:6px 0 0; font-size:12.5px; line-height:1.4; color:var(--muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.decision-card .decision-meta { margin:6px 0 0; font-size:12px; color:var(--muted); }
+.session-row { scroll-margin-top:180px; }
+header { position:relative; padding:8px 24px; gap:12px; flex-wrap:nowrap; }
+header .stats { flex:1; min-width:0; flex-wrap:nowrap; gap:8px; }
+header .brand { flex-shrink:0; gap:8px; }
+header .brand img { width:32px; height:32px; }
+header .conn { white-space:nowrap; flex-shrink:0; }
+.conn.bad, .conn.bad::before { color:var(--info); } .conn.bad::before { background:var(--info); }
+.header-menu { position:relative; flex-shrink:0; }
+.header-menu > summary { display:flex; align-items:center; justify-content:center; min-width:44px; height:44px; padding:0; border-radius:12px; font-size:24px; color:var(--text); list-style:none; }
+.header-menu > summary::-webkit-details-marker { display:none; }
+.menu-panel { position:absolute; right:0; top:48px; z-index:20; width:280px; max-width:calc(100vw - 32px); padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--opaque); box-shadow:var(--shadow); display:flex; flex-direction:column; gap:8px; }
+.stat-pill { min-height:44px; flex-shrink:0; white-space:nowrap; }
+.quota-window { grid-template-columns:64px minmax(32px,1fr) 48px 52px; gap:6px; }
+.quota-value { font-size:16px; white-space:nowrap; } .quota-state { text-align:right; }
+.quota-reset { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:0 4px; }
+.quota-trend { grid-column:1 / -1; width:100%; }
+.sparkline { display:block; width:100%; height:28px; }
+button.refresh-quota { width:44px; min-height:44px; }
+.quota-heading .note { margin-top:0; }
+.detail h3 { text-transform:none; letter-spacing:normal; font-size:14px; }
+.nowrap, [data-elapsed], [data-reset-at], [data-reset-date], [data-observed-at], .quota-forecast { white-space:nowrap; }
+.project > summary { padding:0; color:var(--text); list-style:none; }
+.project > summary::-webkit-details-marker { display:none; }
+.project > summary h3 { display:inline; font-size:17px; } .project-cost { display:block; }
+.project > summary:hover h3 { color:var(--accent); }
+.project > summary::after { content:"Ouvrir le projet ↓"; display:block; margin-top:8px; color:var(--muted); font-size:12px; }
+.project[open] > summary::after { content:"Refermer le projet ↑"; }
+.project[open] > summary { padding-bottom:8px; border-bottom:1px solid var(--line); }
+.session-row { gap:6px; flex-wrap:nowrap; }
+.session-row .session-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.session-row .model-chip { font-size:12px; padding:2px 4px; }
+.session-row .model-chip .provider-logo { display:none; }
+.session-info, .session-status { white-space:nowrap; }
+button.attention-row { display:grid; grid-template-columns:20px minmax(0,140px) 16px minmax(0,1fr) auto; padding:8px 12px; gap:4px 8px; }
+.attention-row > .mascot { width:20px; height:20px; }
+.attention-row > .project-chip { overflow:hidden; }
+.attention-row .note { grid-column:4 / -1; }
+.attention-row .attention-name, .attention-row .badge, .attention-row .note { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.attention-row .attention-excerpt, .attention-row .attention-ask { grid-column:2 / -1; }
+.detail-back { margin-bottom:12px; }
+.incident { margin-top:16px; border:1px solid var(--info); background:var(--info-soft); color:var(--text); border-radius:12px; padding:12px; overflow-wrap:anywhere; }
+.incident h3 { margin-top:0; color:var(--text); }
+@media (min-width:1024px) { header { position:sticky; height:61px; } }
+@media (max-width:1023px) { header { z-index:6; } header .stats { overflow-x:auto; } }
+@media (min-width:720px) { .quota-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:719px) {
+  header { display:grid; grid-template-columns:minmax(0,1fr) auto 44px; padding:4px 16px; gap:0 8px; }
+  header .stats { grid-column:1 / -1; grid-row:2; width:100%; display:flex; overflow-x:auto; flex-wrap:nowrap; }
+  header .conn { grid-column:2; grid-row:1; } .header-menu { grid-column:3; grid-row:1; }
+  .quota-grid { grid-template-columns:minmax(0,1fr); }
+  .overview { padding:16px 16px 0; } .workspace-heading { padding:20px 16px 0; }
+  main { display:block; padding:12px 16px 24px; }
+  .session-row { display:flex; flex-wrap:nowrap; font-size:12px; }
+  .session-row .session-info { font-size:11px; }
+  .session-row .model-chip { max-width:76px; flex-shrink:1; }
+  .session-row .model-chip { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  button.attention-row { grid-template-columns:20px minmax(0,1fr) 16px; }
+  .attention-row .attention-name { grid-column:2 / -1; grid-row:2; }
+  .attention-row .badge { grid-column:2 / -1; grid-row:3; justify-self:start; max-width:100%; }
+  .attention-row .note { grid-column:2 / -1; grid-row:4; }
+  .attention-row .attention-excerpt, .attention-row .attention-ask { grid-row:5; }
+  .decision-card { margin-left:0; }
+}
+/* Une seule colonne : le détail s'ouvre en plein écran au lieu d'apparaître sous la liste. */
+@media (max-width:1099px) {
+  .detail:not([data-mobile-open="true"]) { display:none; }
+  .detail[data-mobile-open="true"] { position:fixed; inset:0; z-index:60; overflow-y:auto; border-radius:0; padding:16px; background:var(--opaque); overscroll-behavior:contain; }
+  body.detail-open { overflow:hidden; }
+  .detail-back { position:sticky; top:0; z-index:1; }
+}
+/* Deux colonnes : le détail reste visible à côté de la liste pendant le défilement. */
+@media (min-width:1100px) {
+  main:has(> .detail:not([hidden])) { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); }
+  .detail { position:sticky; top:16px; max-height:calc(100vh - 32px); overflow-y:auto; overscroll-behavior:contain; }
+  .detail-back { display:none; }
+}
+@media (min-width:1024px) { .detail { top:77px; max-height:calc(100vh - 93px); } }
+/* Identité projet : luminosité adaptée pour conserver le contraste dans les deux thèmes. */
+:root { --p-light:22%; --run:#166534; --run-soft:#dcfce7; }
+body::before { background:var(--bg); }
+.dashboard-tabs { display:flex; flex-wrap:wrap; gap:8px; max-width:1680px; margin:auto; padding:12px 24px 0; }
+.dashboard-tabs [aria-selected="true"] { border-color:var(--run); background:var(--run-soft); color:var(--run); }
+.project-chip { display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:100%; padding:4px 8px; border:1px solid hsl(var(--p-hue) 70% 50% / .4); border-radius:999px; color:hsl(var(--p-hue) 70% var(--p-light)); background:hsl(var(--p-hue) 70% 50% / .14); font-size:12px; font-weight:650; overflow-wrap:anywhere; }
+.kind-icon { width:14px; height:14px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.project-chip-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button.project-chip { font-family:inherit; min-height:44px; cursor:pointer; transition:background 180ms, border-color 180ms; }
+button.project-chip:hover, button.project-chip[aria-pressed="true"] { border-color:currentColor; box-shadow:inset 0 0 0 1px currentColor; }
+.mascot { position:relative; display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; flex:none; color:hsl(var(--p-hue, 150) 70% var(--p-light)); }
+.mascot img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+.mascot .agent-robot { width:100%; height:100%; color:inherit; }
+.mascot:not(.image-failed) .agent-robot { visibility:hidden; }
+.mascot.image-failed img { display:none; }
+.project-chip .mascot { width:18px; height:18px; }
+.project-identity { display:flex; align-items:center; gap:10px; min-width:0; }
+.project-identity > .mascot { width:40px; height:40px; }
+.project-identity h3 { display:flex; align-items:center; gap:8px; min-width:0; color:var(--text); font-size:17px; font-weight:700; }
+.agent-card, .card { border-left:3px solid hsl(var(--p-hue) 70% 60%); }
+.agent-card { transition:background 180ms, border-color 180ms; }
+.agent-card.is-new { animation:arrive 200ms ease-out both; }
+.agent-card.is-new:nth-child(2) { animation-delay:40ms; } .agent-card.is-new:nth-child(n+3) { animation-delay:80ms; }
+.agent-title { font-size:17px; }
+.agent-empty { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; padding:4px 0; }
+.agent-empty .mascot { width:24px; height:24px; }
+.project { border-top:3px solid hsl(var(--p-hue) 70% 60%); }
+.project[open] > summary { background:hsl(var(--p-hue) 70% 50% / .08); border-radius:8px; }
+#historyPanel { min-width:0; }
+.history-day { margin:20px 0 8px; font-size:13px; color:var(--muted); }
+.agent-history-list > section { display:flex; flex-direction:column; gap:4px; }
+.detail-project { padding:8px; margin-bottom:12px; border-radius:12px; background:hsl(var(--p-hue) 70% 50% / .14); }
+button.agent-history-row { grid-template-columns:28px 120px minmax(0,1fr) 110px 60px 130px; border-left:3px solid hsl(var(--p-hue) 70% 60%); background:var(--panel); }
+.agent-history-row > .mascot { width:28px; height:28px; }
+.agent-history-row .project-chip { justify-self:start; }
+.history-tokens { color:var(--muted); white-space:nowrap; }
+.agent-history-row .agent-review { grid-column:4 / -1; justify-self:start; }
+@media (prefers-color-scheme:dark) {
+    :root:not([data-theme="light"]) { --p-light:78%; --run:#34D399; --run-soft:#12352D; }
+}
+@media (max-width:719px) {
+  .dashboard-tabs { padding:12px 16px 0; }
+  .agent-grid { grid-template-columns:minmax(0,1fr); }
+  button.agent-history-row { grid-template-columns:28px minmax(0,1fr) auto; gap:6px; }
+  .agent-history-spec { grid-column:2 / -1; white-space:normal; }
+  .agent-history-row .badge { grid-column:2; justify-self:start; }
+  .agent-history-row .history-tokens, .agent-history-row .agent-review { grid-column:2 / -1; }
+}
+/* Maquette 0.9 : surfaces mates, rythme 32 / 24 / 16 / 8. */
+header { position:sticky; height:auto; min-height:76px; display:grid; grid-template-columns:auto minmax(150px,1fr) auto 44px; gap:16px; padding:12px 32px; background:var(--bg); }
+header h1 { font-size:22px; letter-spacing:-.035em; }
+header .brand img { width:36px; height:36px; }
+header .stats { display:flex; flex-wrap:wrap; overflow:visible; }
+.activity-indicator { display:flex; justify-self:center; align-items:center; gap:12px; min-width:0; min-height:44px; padding:0 8px; border:0; border-radius:14px; background:transparent; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+.activity-indicator .activity-dot { width:8px; height:8px; border-radius:50%; background:var(--neutral); flex:none; }
+.activity-indicator.is-active .activity-dot { background:var(--ok); animation:breathe 2s ease-in-out infinite; }
+.activity-copy { display:flex; flex-direction:column; white-space:nowrap; font-size:12px; color:var(--muted); }
+.activity-copy strong { font-size:14px; color:var(--text); }
+.is-active .activity-copy strong { color:var(--ok); }
+.mascot-stack { display:flex; align-items:center; padding-left:6px; }
+.mascot-stack .mascot { width:28px; height:28px; margin-left:-6px; border-radius:50%; background:var(--bg); }
+.mascot-overflow { font-size:12px; margin-left:4px; }
+.header-quotas { display:flex; align-items:center; gap:16px; min-width:0; }
+.quota-ring { display:grid; grid-template-columns:44px auto; align-items:center; gap:8px; min-width:124px; min-height:44px; border:0; padding:0; background:transparent; color:var(--text); text-align:left; font:inherit; cursor:pointer; border-radius:14px; }
+.ring-graphic { position:relative; display:grid; place-items:center; width:44px; height:44px; font-size:11px; font-weight:700; }
+.ring-graphic svg { position:absolute; inset:0; width:44px; height:44px; transform:rotate(-90deg); fill:none; stroke-width:4; }
+.ring-track { stroke:var(--line); } .ring-value { stroke:var(--quota-low); stroke-linecap:round; }
+.quota-ring.mid .ring-value { stroke:var(--quota-mid); } .quota-ring.high .ring-value { stroke:var(--quota-high); }
+.quota-ring.missing .ring-value { stroke:var(--muted); }
+.ring-copy { display:flex; flex-direction:column; gap:2px; white-space:nowrap; font-size:12px; }
+.ring-reset { color:var(--muted); font-size:11px; }
+.ring-reset .icon { width:12px; height:12px; margin-right:3px; }
+.dashboard-tabs { padding:8px 32px; border-bottom:1px solid var(--line); gap:8px; }
+.dashboard-tabs .btn { background:transparent; border-color:transparent; font-size:14px; padding:8px 16px; border-radius:10px; }
+.dashboard-tabs [aria-selected="true"] { background:var(--panel-2); border-color:var(--line); color:var(--text); }
+.tab-count { color:var(--muted); font-size:11px; }
+.page-heading { margin:0 0 24px; }
+.page-heading h2 { margin:0; font-size:26px; line-height:1.25; letter-spacing:-.035em; }
+.page-heading p { margin:4px 0 0; color:var(--muted); font-size:14px; }
+.overview { padding:24px 32px 0; }
+.overview .page-heading { margin-bottom:0; }
+#agents { scroll-margin-top:100px; }
+.section-heading { margin-bottom:12px; }
+.section-heading h2 { font-size:16px; }
+.workspace-heading { padding:24px 32px 0; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.project-filter-menu { position:relative; }
+.project-filter-menu > summary { display:flex; align-items:center; min-height:44px; padding:8px; font-size:12px; }
+.project-filter-menu > .project-filters { position:absolute; right:0; top:44px; z-index:4; width:320px; max-width:calc(100vw - 32px); padding:12px; border:1px solid var(--border); border-radius:14px; background:var(--opaque); }
+main { padding:0 32px 32px; gap:24px; }
+.workspace-heading .project-filters { margin-bottom:12px; }
+.agent-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.agent-card { position:relative; gap:8px; padding:20px 24px; border:1px solid var(--border); overflow:hidden; }
+.agent-heading { align-items:flex-start; padding-right:100px; }
+.agent-card .agent-heading > .mascot { width:44px; height:44px; margin-right:8px; }
+.agent-card .agent-info { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
+.agent-card > .badge { position:absolute; top:16px; right:16px; }
+.agent-title { font-size:19px; line-height:1.3; }
+.agent-activity { font-size:12px; }
+.agent-footer { margin-top:8px; gap:8px 0; font-size:13px; }
+.agent-footer > * { display:inline-flex; align-items:center; gap:6px; padding:0 12px; border-right:1px solid var(--line); }
+.agent-footer > :first-child { padding-left:0; } .agent-footer > :last-child { border-right:0; padding-right:0; }
+.agent-footer .model-chip { border:1px solid var(--line); margin:0 12px; padding:3px 8px; }
+.agent-progress { display:block; margin-top:8px; height:6px; border-radius:999px; background:var(--line); overflow:hidden; }
+.agent-progress::after { content:""; display:block; height:100%; width:45%; border-radius:inherit; background:hsl(var(--p-hue) 80% 60%); animation:agent-progress 2.5s ease-in-out infinite; }
+@keyframes agent-progress { from { transform:translateX(-110%); } to { transform:translateX(330%); } }
+.s-running { color:var(--ok); background:var(--ok-soft); }
+.s-queued, .s-stale, .s-cancelled, .s-discarded { color:var(--neutral); background:var(--neutral-soft); }
+.s-fixing { color:var(--cyan); background:var(--panel-2); }
+.badge .icon { width:14px; height:14px; }
+button.attention-row { grid-template-columns:32px minmax(0,150px) minmax(0,1fr) auto auto; padding:12px 20px; gap:8px 16px; border-radius:14px; background:var(--panel); }
+.attention-row > .provider-logo { display:none; }
+.attention-row > .mascot { width:32px; height:32px; }
+.attention-row .attention-name { font-size:16px; grid-column:3; grid-row:1; }
+.attention-row .badge { grid-column:4; grid-row:1; }
+.attention-row .attention-examine { grid-column:5; grid-row:1; }
+.attention-row .note { grid-column:3 / 5; grid-row:2; margin:0; }
+.attention-row .attention-excerpt, .attention-row .attention-ask { grid-column:3 / -1; }
+.attention-row[data-attention-kind="job"] .note, .attention-row[data-attention-kind="job"] .attention-excerpt { display:none; }
+.attention-examine { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:6px 14px; border:1px solid var(--muted); border-radius:10px; min-height:36px; font-size:12px; }
+.list, .project-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.project { border:1px solid var(--border); border-left:4px solid hsl(var(--p-hue) 80% 60%); padding:16px; }
+.project > summary { position:relative; }
+.project > summary::after { display:none; }
+.project-identity { align-items:center; gap:12px; }
+.project-identity h3 { font-size:17px; line-height:1.3; overflow-wrap:anywhere; }
+.project-path { margin-top:8px; }
+.project-counters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; margin-top:12px; }
+.project-counter { display:flex; flex-direction:column; align-items:flex-start; gap:3px; padding:0 8px; border-right:1px solid var(--line); border-radius:0; background:transparent !important; color:var(--text) !important; }
+.project-counter:first-child { padding-left:0; } .project-counter:last-child { border-right:0; padding-right:0; }
+.project-counter > span { display:flex; align-items:center; gap:6px; }
+.project-counter small { color:var(--muted); font-size:10px; }
+.project-token-row { display:flex; align-items:center; gap:8px; margin-top:16px; font-size:11px; }
+.project-token-row .token-track { flex:1; }
+.token-track { height:7px; min-width:0; border-radius:999px; background:var(--line); overflow:hidden; }
+.token-track > span { display:block; height:100%; background:hsl(var(--p-hue) 80% 60%); border-radius:inherit; }
+.project-notices { display:block; color:var(--info); font-size:12px; margin-top:8px; }
+.view-panel { grid-column:1 / -1; min-width:0; padding-top:24px; }
+.consumption-total, .consumption-card, .legend-card, .legend-note { padding:20px 24px; border:1px solid var(--border); border-radius:var(--radius); background:var(--panel); min-width:0; }
+.consumption-total { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
+.consumption-total strong { font-size:40px; line-height:1.2; letter-spacing:-.04em; }
+.consumption-total p { margin:4px 0 0; color:var(--muted); }
+.period-selector { display:flex; padding:4px; gap:4px; border:1px solid var(--line); border-radius:14px; }
+.period-selector .btn { border-color:transparent; background:transparent; min-width:56px; }
+.period-selector [aria-pressed="true"] { color:var(--text); background:var(--accent-soft); border-color:var(--accent); }
+.consumption-card h3, .legend-note h3 { margin:0; font-size:16px; }
+.consumption-card .section-heading { align-items:center; justify-content:space-between; margin-bottom:16px; }
+.segment-legend { display:flex; flex-wrap:wrap; gap:8px 16px; font-size:12px; color:var(--muted); }
+.segment-legend span { display:inline-flex; align-items:center; gap:6px; }
+.segment-key { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--input); }
+.segment-key.cache { background:var(--cache); } .segment-key.output { background:var(--output); }
+.consumption-project { display:grid; grid-template-columns:32px minmax(100px,1fr) minmax(0,2fr) 80px; align-items:center; gap:8px 16px; padding:10px 0; border-top:1px solid var(--line); font-size:13px; }
+.consumption-project .project-name { overflow-wrap:anywhere; font-weight:600; }
+.consumption-project > strong { text-align:right; }
+.segment-track { display:flex; height:16px; background:var(--line); border-radius:4px; overflow:hidden; }
+.segment-track span { flex:none; background:var(--input); }
+.segment-track .cache { background:var(--cache); } .segment-track .output { background:var(--output); }
+.consumption-charts { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+.histogram { display:flex; align-items:stretch; gap:6px; height:180px; padding-top:16px; border-bottom:1px solid var(--line); }
+.histogram-column { display:flex; flex:1; min-width:0; flex-direction:column; justify-content:flex-end; align-items:center; gap:8px; }
+.histogram-bar { width:100%; max-width:48px; min-height:0; background:var(--input); border-radius:3px 3px 0 0; }
+.histogram-column small { color:var(--muted); font-size:10px; white-space:nowrap; }
+.model-share { margin-top:16px; }
+.model-share .row { justify-content:space-between; font-size:13px; margin-bottom:6px; overflow-wrap:anywhere; }
+.model-share .token-track > span { background:var(--input); }
+.legend-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.legend-card .row { gap:12px; margin-bottom:12px; }
+.legend-card .row > .icon { width:24px; height:24px; }
+.legend-card p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+.legend-card strong { color:var(--text); }
+.legend-notes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-top:24px; }
+.legend-note p { font-size:12px; color:var(--muted); margin:8px 0; }
+.legend-note .effort { margin:4px; }
+.history-tokens, .history-duration { display:inline-flex; gap:6px; align-items:center; }
+button.agent-history-row { grid-template-columns:28px 120px minmax(0,1fr) 130px 100px 150px; border-radius:10px; }
+@media (min-width:1100px) { main:has(> .detail:not([hidden])) .list { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:1199px) {
+  header { padding:12px 24px; gap:12px; } header h1 { font-size:19px; }
+  .header-quotas { gap:8px; } .quota-ring { min-width:116px; gap:4px; }
+  .activity-indicator { gap:8px; }
+  .list, .project-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:899px) {
+  header { grid-template-columns:auto minmax(0,1fr) 44px; padding:8px 24px; gap:8px 12px; }
+  .header-quotas { grid-column:1 / -1; grid-row:2; overflow-x:auto; padding:4px 0; gap:24px; }
+  .header-menu { grid-column:3; grid-row:1; } .activity-indicator { justify-self:end; }
+  .activity-indicator .mascot-stack { display:flex; }
+  .quota-ring { flex:1 0 124px; }
+  .agent-card { padding:16px; } .agent-heading { padding-right:0; padding-top:28px; }
+  .agent-card > .badge { top:12px; right:12px; }
+  .legend-notes { grid-template-columns:minmax(0,1fr); }
+  button.agent-history-row { grid-template-columns:28px 110px minmax(0,1fr) 100px 85px 100px; }
+}
+@media (max-width:719px) {
+  header { padding:8px 16px; grid-template-columns:auto minmax(0,1fr) 44px; } header h1 { font-size:18px; }
+  .header-menu { grid-column:3; }
+  .activity-indicator { grid-column:2; grid-row:1; justify-self:center; }
+  .header-quotas { grid-row:2; }
+  .activity-indicator { gap:6px; padding:0; } .activity-copy strong { font-size:12px; }
+  .dashboard-tabs { padding:8px 16px; gap:4px; } .dashboard-tabs .btn { padding:8px 10px; font-size:12px; }
+  .dashboard-tabs .tab-count { display:none; }
+  .overview { padding:24px 16px 0; } .workspace-heading { padding:24px 16px 0; }
+  #agents { scroll-margin-top:160px; }
+  main { display:grid; grid-template-columns:minmax(0,1fr); padding:0 16px 24px; }
+  .agent-grid, .list, .project-grid, .consumption-charts, .legend-grid { grid-template-columns:minmax(0,1fr); }
+  .agent-heading { padding-top:24px; } .agent-title { font-size:18px; }
+  .agent-footer > * { padding:0 8px; font-size:12px; } .agent-footer .model-chip { margin:0 8px; }
+  button.attention-row { grid-template-columns:32px minmax(0,1fr) auto; padding:12px; gap:8px; }
+  .attention-row > .provider-logo { display:none; }
+  .attention-row .attention-name { grid-column:2 / -1; grid-row:2; white-space:normal; font-size:14px; }
+  .attention-row .badge { grid-column:2; grid-row:3; justify-self:start; }
+  .attention-row .attention-examine { grid-column:3; grid-row:3; padding:4px 8px; }
+  .attention-row .note { grid-column:2 / -1; grid-row:4; }
+  .attention-row .attention-excerpt, .attention-row .attention-ask { grid-column:2 / -1; grid-row:5; }
+  .consumption-total { flex-wrap:wrap; } .consumption-total, .consumption-card, .legend-card, .legend-note { padding:16px; }
+  .consumption-project { grid-template-columns:28px minmax(0,1fr) auto; gap:8px; }
+  .consumption-project .segment-track { grid-column:2 / -1; grid-row:2; }
+  .consumption-project > strong { grid-column:3; grid-row:1; }
+  .histogram { gap:3px; } .histogram-column small { font-size:9px; }
+  button.agent-history-row { grid-template-columns:28px minmax(0,1fr) auto; gap:6px; }
+  .agent-history-row .history-duration { grid-column:3; grid-row:3; }
+}
+@media (max-width:480px) {
+  header .brand h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+}
+/* L'ambre signifie exclusivement qu'une réponse de l'utilisateur est attendue. */
+header { grid-template-columns:auto minmax(150px,1fr) auto auto; }
+.s-decision, .session-status.decision, .session-status.waiting, .stat-pill.attention-decision { color:var(--warn); background:var(--warn-soft); }
+.s-done, .agent-review { color:var(--info); background:var(--info-soft); }
+.badge .provider-logo { width:14px; height:14px; }
+.header-actions { display:flex; align-items:center; gap:8px; min-width:0; }
+#attentionStats { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:6px 10px; border:1px solid var(--warn); border-radius:999px; font-size:12px; }
+#attention { scroll-margin-top:96px; }
+#attentionHeading { align-items:center; margin-bottom:8px; }
+#attentionTitle { color:var(--warn); }
+#attentionStatus { font-size:12px; color:var(--muted); }
+.decision-light { display:inline-block; width:7px; height:7px; flex:none; border-radius:50%; background:var(--warn); box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 12%,transparent); animation:decision-beacon 2.4s ease-in-out infinite; }
+@keyframes decision-beacon { 50% { box-shadow:0 0 0 5px color-mix(in srgb,var(--warn) 24%,transparent),0 0 8px color-mix(in srgb,var(--warn) 35%,transparent); } }
+.attention-item { min-width:0; background:var(--panel); border:1px solid color-mix(in srgb,var(--warn) 45%,var(--border)); border-radius:14px; }
+summary.attention-row { display:grid; grid-template-columns:8px 24px minmax(0,150px) minmax(0,1fr) auto; align-items:center; gap:12px; height:44px; min-height:44px; padding:4px 12px; color:var(--text); list-style:none; }
+.attention-row::-webkit-details-marker { display:none; }
+.attention-row > .mascot { width:24px; height:24px; }
+.attention-row > .project-chip { font-size:11px; padding:2px 6px; }
+.decision-copy { display:flex; flex-direction:column; justify-content:center; min-width:0; line-height:17px; }
+.attention-question, .decision-session { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.attention-question { font-size:14px; font-weight:650; }
+.attention-question .icon { width:14px; height:14px; color:var(--warn); margin-right:6px; }
+.decision-session { color:var(--muted); font-size:11px; }
+.decision-session .provider-logo { width:12px; height:12px; margin-right:6px; }
+.decision-age { max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--muted); }
+.decision-body { padding:12px 16px; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.decision-body p { margin:0 0 8px; white-space:pre-wrap; }
+.decision-body h4 { margin:12px 0 4px; }
+.decision-question { font-size:16px; font-weight:600; }
+.decision-instruction { color:var(--warn); font-size:13px; }
+.decision-recap { color:var(--muted); font-size:13px; }
+.attention-calm { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--muted); font-size:13px; }
+.attention-calm .mascot { width:24px; height:24px; }
+#reviewAgentsPanel { margin-top:16px; }
+#reviewAgents { display:flex; flex-direction:column; gap:8px; }
+.review-card { display:grid; grid-template-columns:28px minmax(0,140px) minmax(0,1fr) auto; align-items:center; gap:12px; min-width:0; width:100%; padding:10px 16px; border:1px solid var(--border); border-radius:14px; background:var(--panel); color:var(--text); text-align:left; font:inherit; cursor:pointer; }
+.review-card > .mascot { width:28px; height:28px; }
+.review-task { min-width:0; overflow-wrap:anywhere; font-weight:600; }
+.review-task small, .review-wait { display:block; margin-top:4px; color:var(--muted); font-size:12px; font-weight:400; overflow-wrap:anywhere; }
+.project-notices { display:flex; align-items:center; gap:6px; color:var(--warn); }
+.project-detail { padding-top:16px; }
+.project-root { margin:0 0 8px; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; }
+.project-state-filters, .project-view-modes { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.project-state-filters .btn span, .group-count { color:var(--muted); font-size:11px; }
+.project-state-bar { display:flex; gap:3px; width:100%; min-width:0; margin-top:8px; }
+.state-segment { display:block; flex-basis:0; min-width:0; min-height:44px; padding:12px 0; border:0; background:transparent; border-radius:8px; cursor:pointer; }
+.state-segment > span { display:block; width:100%; height:8px; border-radius:999px; background:var(--state-color,var(--neutral)); }
+.state-running, .state-merged { --state-color:var(--ok); }
+.state-done, .state-fixing { --state-color:var(--info); }
+.state-timeout, .state-quota { --state-color:var(--accent); }
+.state-failed { --state-color:var(--err); }
+.project-job-group { margin-top:8px; border:1px solid var(--border); border-radius:14px; background:var(--panel-2); overflow:hidden; }
+.project-job-group > summary { display:flex; align-items:center; gap:8px; min-height:44px; padding:10px 12px; color:var(--text); font-weight:600; }
+.group-decision > summary { color:var(--warn); }
+.project-events { display:flex; flex-direction:column; gap:6px; padding:0 8px 8px; }
+.project-day > .project-events { padding:0; }
+.project-event { display:grid; grid-template-columns:8px minmax(0,1fr) auto; align-items:start; gap:12px; padding:12px; border-left-width:1px; }
+.project-event-copy { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.timeline-dot { display:block; width:8px; height:8px; border-radius:50%; margin-top:7px; background:var(--state-color,var(--neutral)); }
+.project-event-metrics { display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--muted); font-size:12px; }
+.project-event-metrics > span { display:inline-flex; align-items:center; gap:5px; }
+.project-event-metrics .icon { width:14px; height:14px; }
+.project-issue { color:var(--info); font-size:12px; }
+.legend-grid { grid-template-columns:minmax(0,1fr) minmax(0,2fr); align-items:start; }
+.legend-column { min-width:0; }
+.legend-column > h3 { margin:0 0 12px; font-size:16px; }
+.managed-legend { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.legend-column[data-actor="user"] .legend-card { border-color:var(--warn); }
+@media (max-width:1199px) {
+  header { grid-template-columns:auto minmax(0,1fr) auto; }
+  .header-actions { grid-column:3; grid-row:1; }
+  .header-quotas { grid-column:1 / -1; grid-row:2; overflow-x:auto; }
+  .quota-ring { flex:1 0 124px; }
+}
+@media (max-width:719px) {
+  #attention { scroll-margin-top:160px; }
+  #attentionStats { font-size:11px; padding:6px 8px; }
+  #attentionStats > .icon { display:none; }
+  summary.attention-row { grid-template-columns:8px 24px minmax(0,1fr) auto; gap:8px; padding:4px 10px; }
+  .attention-row > .project-chip { display:none; }
+  .attention-question { font-size:13px; }
+  .decision-age { max-width:70px; font-size:10px; }
+  .attention-calm { font-size:12px; }
+  .review-card { grid-template-columns:28px minmax(0,1fr) auto; gap:8px; padding:10px; }
+  .review-card > .project-chip { display:none; }
+  .project-event { grid-template-columns:8px minmax(0,1fr); gap:8px; }
+  .project-event > .badge { grid-column:2; justify-self:start; }
+  .legend-grid, .managed-legend { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:480px) {
+  header:has(#attentionStats:not([hidden])) .activity-indicator .mascot-stack { display:none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/assets/mark.png" width="40" height="40" alt=""><h1>codex-orch</h1></div>
+  <button class="activity-indicator" id="activityIndicator" aria-label="Voir les agents au travail"></button>
+  <div class="header-quotas" id="headerQuotas" aria-label="Quotas utilisés"></div>
+  <div class="header-actions"><button class="stat-pill attention-decision" id="attentionStats" hidden></button><details class="header-menu" id="headerMenu"><summary aria-label="Options du tableau de bord">⋯</summary><div class="menu-panel">
+    <span class="conn" id="conn" role="status">connexion…</span>
+    <div class="stats" id="stats" aria-label="Indicateurs des tâches"></div>
+    <button class="btn" id="alerts" aria-label="Alertes" aria-pressed="false">Alertes</button>
+    <button class="btn" id="install" hidden>Installer l'application</button>
+    <label class="toggle"><input type="checkbox" id="showClosed"> Inclure les projets inactifs</label>
+    <span class="access-user" id="accessUser" hidden></span>
+  </div></details></div>
+</header>
+<nav class="dashboard-tabs" id="dashboardTabs" role="tablist" aria-label="Vues du tableau de bord">
+  <button class="btn" id="liveTab" role="tab" aria-selected="true" aria-controls="livePanel list" tabindex="0" data-tab="direct">En direct · 0 au travail</button>
+  <button class="btn" id="historyTab" role="tab" aria-selected="false" aria-controls="historyPanel" tabindex="-1" data-tab="historique">Historique 0</button>
+  <button class="btn" id="consumptionTab" role="tab" aria-selected="false" aria-controls="consumptionPanel" tabindex="-1" data-tab="consommation">Consommation</button>
+  <button class="btn" id="quotasTab" role="tab" aria-selected="false" aria-controls="quotasPanel" tabindex="-1" data-tab="quotas">Quotas</button>
+  <button class="btn" id="legendTab" role="tab" aria-selected="false" aria-controls="legendPanel" tabindex="-1" data-tab="legende">Légende</button>
+</nav>
+<div class="banner quota" id="offline" role="status" hidden>Hors ligne · Dernier tableau de bord enregistré</div>
+<div id="livePanel" role="tabpanel" aria-labelledby="liveTab">
+<section class="overview" id="attention" aria-labelledby="attentionTitle"><div class="section-heading" id="attentionHeading"><h2 id="attentionTitle">À toi de répondre</h2><span id="attentionStatus" role="status" aria-live="polite"></span></div><div class="attention-list" id="attentionList"></div></section>
+<div class="overview"><div class="page-heading"><h2>Vue d'ensemble</h2><p>Vos projets avancent, en temps réel.</p></div></div>
+<section class="overview" id="agents" aria-labelledby="agentsTitle">
+  <div class="section-heading"><h2 id="agentsTitle" tabindex="-1">Agents au travail</h2><p id="agentsCount">0 au travail</p></div>
+  <div class="agent-grid" id="activeAgents"></div>
+  <section id="reviewAgentsPanel" aria-labelledby="reviewAgentsTitle" hidden><h3 class="agents-subheading" id="reviewAgentsTitle">En vérification par Claude</h3><div id="reviewAgents"></div></section>
+</section>
+<div class="workspace-heading section-heading" id="projectsTitle"><h2>Projets</h2><details class="project-filter-menu"><summary>Filtrer les projets</summary><div class="project-filters" id="projectFilters" aria-label="Filtrer par projet"></div></details></div>
+</div>
+<main aria-label="Projets, historique et détail de la tâche">
+  <div class="list" id="list"></div>
+  <section id="historyPanel" role="tabpanel" aria-labelledby="historyTab" hidden>
+    <div class="section-heading"><h2>Historique</h2></div>
+    <div class="project-filters" id="historyFilters" aria-label="Filtrer l’historique par projet"></div>
+    <div class="agent-history-list" id="recentAgents"></div>
+  </section>
+  <section class="view-panel" id="consumptionPanel" role="tabpanel" aria-labelledby="consumptionTab" hidden>
+    <div class="page-heading"><h2 id="consumptionTitle">Consommation</h2><p>Comprendre l'activité de vos agents.</p></div>
+    <div class="consumption-total"><div><strong id="consumptionTotal">0</strong><p id="consumptionPeriod">tokens sur 7 jours</p></div><div class="period-selector" id="consumptionPeriods" role="group" aria-label="Période de consommation"><button class="btn" data-period="24h" aria-pressed="false">24 h</button><button class="btn" data-period="7d" aria-pressed="true">7 j</button><button class="btn" data-period="30d" aria-pressed="false">30 j</button></div></div>
+    <p class="note" id="consumptionIncomplete" role="status" hidden></p>
+    <section class="consumption-card" aria-labelledby="consumptionProjectsTitle"><div class="section-heading"><h3 id="consumptionProjectsTitle">Par projet</h3><div class="segment-legend"><span><i class="segment-key"></i>Entrée hors cache</span><span><i class="segment-key cache"></i>Cache</span><span><i class="segment-key output"></i>Sortie</span></div></div><div id="consumptionProjects"></div></section>
+    <div class="consumption-charts"><section class="consumption-card" aria-labelledby="consumptionDailyTitle"><h3 id="consumptionDailyTitle">Activité quotidienne</h3><p class="note" id="consumptionDailyScale"></p><div class="histogram" id="consumptionDaily"></div></section><section class="consumption-card" aria-labelledby="consumptionModelsTitle"><h3 id="consumptionModelsTitle">Par modèle</h3><div id="consumptionModels"></div></section></div>
+  </section>
+  <section class="view-panel" id="quotasPanel" role="tabpanel" aria-labelledby="quotasTab" hidden>
+    <div class="page-heading"><h2 id="quotaTitle">Quotas</h2><p>Vos limites d'usage, leur évolution et les prochaines réinitialisations.</p></div><div class="quota-grid" id="quotas"></div>
+    <div class="overview-error" id="overviewError" role="status"></div>
+  </section>
+  <section class="view-panel" id="legendPanel" role="tabpanel" aria-labelledby="legendTab" hidden>
+    <div class="page-heading"><h2>Légende des agents</h2><p>Une seule chose t'attend : répondre à Claude quand il te pose une question. Le reste, Claude et Codex le font.</p></div><div class="legend-grid" id="legendStates"></div><div class="legend-notes" id="legendNotes"></div>
+  </section>
+  <section class="detail" id="detail" aria-label="Détail de la tâche" hidden></section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+const LABEL = { queued: "En file", running: "En cours", fixing: "Claude corrige", done: "Vérif. Claude", failed: "Échec", timeout: "Délai dépassé", quota: "Interrompue (quota)", cancelled: "Annulée", merged: "Fusionnée", discarded: "Abandonnée", stale: "En suspens", decision: "Décision à prendre" };
+// Règles d’état calculées par le serveur (jobFacts, job-store.ts) : la page ne les redéfinit pas.
+const facts = (j) => (j && typeof j.facts === "object" && j.facts) || {};
+const isActive = (j) => facts(j).active === true;
+// Une tâche en suspens (interrompue sans suite depuis 12 h) est rangée avec les closes.
+const isStale = (j) => facts(j).stale === true;
+const isClosed = (j) => facts(j).closed === true || isStale(j);
+const isInterrupted = (j) => facts(j).interrupted === true;
+const needsReview = (j) => facts(j).needsReview === true;
+const $ = (id) => document.getElementById(id);
+
+function readToken() {
+  const h = new URLSearchParams(location.hash.slice(1)).get("t");
+  try { if (h) localStorage.setItem("codex-orch-token", h); else return localStorage.getItem("codex-orch-token") || ""; } catch {}
+  return h || "";
+}
+const localMode = ["127.0.0.1", "localhost"].includes(location.hostname);
+let token = localMode ? readToken() : "";
+// Nouveau lien /codex-orch:dashboard dans un onglet déjà ouvert : prendre le nouveau jeton.
+if (localMode && typeof addEventListener === "function") addEventListener("hashchange", () => { const next = readToken(); if (next && next !== token) location.reload(); });
+let installPrompt = null;
+globalThis.addEventListener?.("beforeinstallprompt", (event) => {
+  event.preventDefault(); installPrompt = event; $("install").hidden = false;
+});
+$("install").addEventListener("click", async () => {
+  const prompt = installPrompt;
+  if (!prompt) return;
+  installPrompt = null; $("install").hidden = true;
+  try { await prompt.prompt(); await prompt.userChoice; } catch {}
+});
+globalThis.addEventListener?.("appinstalled", () => { installPrompt = null; $("install").hidden = true; });
+function updateOffline() { $("offline").hidden = typeof navigator === "undefined" || navigator.onLine !== false; }
+globalThis.addEventListener?.("online", () => { updateOffline(); tick(); loadOverview(); });
+globalThis.addEventListener?.("offline", updateOffline);
+updateOffline();
+if (typeof navigator !== "undefined" && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+let jobs = [], meta = {}, selected = null, detail = null, lastDetailAt = 0;
+let overview = null, projectFilter = null, refreshingCodex = false;
+const expandedProjects = new Set();
+let inactiveExpanded = false;
+const seenAgents = new Set(), seenProjects = new Set();
+function arrivalClass(seen, id) {
+  if (seen.has(id)) return "";
+  seen.add(id);
+  return " is-new";
+}
+let taskFilter = null, detailOpen = false, returnTarget = null;
+const expandedDecisions = new Set(), projectViews = new Map(), projectGroupDisclosure = new Map();
+let historyFilter = null;
+const TABS = [
+  {key:"direct", id:"liveTab", panel:"livePanel", label:"En direct", icon:"bolt"},
+  {key:"historique", id:"historyTab", panel:"historyPanel", label:"Historique", icon:"clock"},
+  {key:"consommation", id:"consumptionTab", panel:"consumptionPanel", label:"Consommation", icon:"chart"},
+  {key:"quotas", id:"quotasTab", panel:"quotasPanel", label:"Quotas", icon:"layers"},
+  {key:"legende", id:"legendTab", panel:"legendPanel", label:"Légende", icon:"book"}
+];
+let currentTab = new URLSearchParams(location.hash.slice(1)).get("tab") || "direct";
+if (!TABS.some((tab) => tab.key === currentTab)) currentTab = "direct";
+let consumptionPeriod = "7d";
+const projectDisclosure = new Map();
+function expandProject(key) {
+  projectDisclosure.clear();
+  if (key != null) projectDisclosure.set(key, true);
+}
+// Même seuil que le CSS : en une colonne, le détail s'ouvre en plein écran.
+const mobile = () => globalThis.matchMedia?.("(max-width: 1099px)").matches || false;
+// Remet le focus sans faire défiler la page (sinon le navigateur saute vers l'élément).
+const refocus = (el) => el?.focus?.({preventScroll:true});
+// Les textes d'horloge (durée, compte à rebours, âge) changent chaque seconde : ils sont
+// ignorés pour décider d'un nouveau rendu, et mis à jour sur place par updateClocks().
+const CLOCK_TEXT = /(data-(?:elapsed|clock|reset-at|reset-date|observed-at|project-activity|decision-since)="[^"]*"[^>]*>)[^<]*/g;
+// Ne reconstruit le HTML que s'il a changé : garde le défilement, le survol et le focus.
+function setHtml(el, html) {
+  const key = html.replace(CLOCK_TEXT, "$1")
+    .replace(/(data-(?:decision-key|job-group)="[^"]*") open/g, "$1")
+    .replace(/(data-project-control="[^"]*") aria-expanded="(?:true|false)"/g, "$1");
+  if (el.renderKey === key) return false;
+  el.innerHTML = html; el.renderKey = key;
+  return true;
+}
+const activeSession = (session) => ["busy", "waiting"].includes(session.status) || session.status === "idle" && Date.now() - Date.parse(session.lastActivityAt) < 12 * 3600000;
+let showClosed = false;
+try { showClosed = localStorage.getItem("codex-orch-show-closed") === "1"; } catch {}
+$("showClosed").checked = showClosed;
+$("showClosed").addEventListener("change", (e) => {
+  showClosed = e.target.checked;
+  if (showClosed) inactiveExpanded = true;
+  try { localStorage.setItem("codex-orch-show-closed", showClosed ? "1" : "0"); } catch {}
+  renderList();
+});
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtTok = (n) => !n ? "0" : n >= 1e6 ? (n / 1e6).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " M" : n >= 1000 ? (n / 1000).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " k" : String(n);
+function fmtDur(ms) {
+  if (!Number.isFinite(ms)) return "—";
+  const minutes = Math.max(0, Math.floor(ms / 60000));
+  if (minutes < 1) return Math.max(0, Math.round(ms / 1000)) + " s";
+  return minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
+}
+function fmtClock(ms) {
+  if (!Number.isFinite(ms)) return "—";
+  const seconds = Math.max(0, Math.floor(ms / 1000)), minutes = Math.floor(seconds / 60);
+  const pad = (n) => String(n).padStart(2, "0");
+  return (minutes >= 60 ? Math.floor(minutes / 60) + ":" + pad(minutes % 60) : pad(minutes)) + ":" + pad(seconds % 60);
+}
+function elapsed(j) {
+  const f = facts(j), start = Date.parse(f.startedAt), end = f.endedAt ? Date.parse(f.endedAt) : Date.now();
+  return Number.isFinite(end - start) ? Math.max(0, end - start) : 0;
+}
+const fmtTime = (value) => {
+  if (value === null || value === undefined || value === "") return "—";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return date.toLocaleString("fr-FR", { ...(date.toDateString() === new Date().toDateString() ? {} : {day:"numeric", month:"short"}), hour:"2-digit", minute:"2-digit" }).replace(/ à |, /g, " ");
+};
+const reviewExplanation = () => "Codex a terminé. Claude relit et teste son travail avant de le fusionner ou de l'abandonner.";
+const STATE_ICONS = {queued:"hourglass", running:"play", fixing:"refresh", done:"eye", merged:"check", discarded:"ban", failed:"x-circle", timeout:"clock", quota:"layers", cancelled:"stop", stale:"pause", decision:"person"};
+const badge = (s, j) => {
+  const state = needsReview(j) ? "done" : isStale(j) ? "stale" : s;
+  return `<span class="badge s-${esc(state)}" title="${esc(state === "done" ? reviewExplanation() : state === "decision" ? "À toi : Claude attend ta réponse" : "Géré par Claude / Codex")}">${icon(STATE_ICONS[state] || "alert")}${esc(LABEL[state] || state)}${state === "decision" ? "" : logo("claude", 16)}</span>`;
+};
+const icon = (name) => {
+  const paths = {
+    orbit: '<ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-35 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(35 12 12)"/>',
+    refresh: '<path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2"/>',
+    stack: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+    bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
+    person: '<circle cx="12" cy="7" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/>',
+    chrono: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6m-3 0v3m6 1 2-2"/>',
+    tokens: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+    layers: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
+    chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v5m6-5v5M9 18v5m6-5v5M1 9h5m-5 6h5m12-6h5m-5 6h5M10 10h4v4h-4Z"/>',
+    gauge: '<path d="M3 18a10 10 0 1 1 18 0M12 13l5-5M6 13h.01M12 6h.01M18 13h.01"/><circle cx="12" cy="13" r="1"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+    eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    ban: '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
+    'x-circle': '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+    hourglass: '<path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4"/>',
+    play: '<path d="m6 3 15 9-15 9Z"/>',
+    stop: '<rect x="4" y="4" width="16" height="16" rx="2"/>',
+    pause: '<path d="M8 4v16M16 4v16"/>',
+    book: '<path d="M12 5v16M12 5C8 2 4 3 2 4v16c4-2 7-1 10 1 3-2 6-3 10-1V4c-2-1-6-2-10 1Z"/>',
+    chart: '<path d="M4 20V10m8 10V4m8 16V8"/>',
+    bolt: '<path d="m13 2-9 12h7l-1 8 10-13h-8Z"/>',
+    users: '<circle cx="9" cy="8" r="3"/><path d="M2 21v-3a7 7 0 0 1 14 0v3M16 5a3 3 0 0 1 0 6m3 4a6 6 0 0 1 3 6"/>',
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>',
+    external: '<path d="M14 3h7v7m0-7L11 13M10 4H4v16h16v-6"/>',
+  };
+  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.orbit}</svg>`;
+};
+
+function projectIdentity(project = {}) {
+  const key = String(project.key || project.root || "unknown");
+  let hash = 0;
+  for (const char of key) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
+  return {...project, key, name:project.name || "Projet inconnu",
+    hue:Number.isInteger(project.hue) && project.hue >= 0 && project.hue < 360 ? project.hue : hash % 360,
+    mascot:Number.isInteger(project.mascot) && project.mascot >= 1 && project.mascot <= 8 ? project.mascot : hash % 8 + 1,
+    kind:["rust", "node", "python", "dotnet", "go", "web", "docs", "other"].includes(project.kind) ? project.kind : "other"};
+}
+const jobProject = (j) => projectIdentity(j.project || {key:j.repoRoot || j.repoName, name:j.repoName, root:j.repoRoot});
+const projectStyle = (p) => `--p-hue:${projectIdentity(p).hue}`;
+function kindIcon(kind) {
+  const paths = {
+    rust:'<path d="m9 3 1-2h4l1 2 3 1 2 3-1 2 1 3-2 3-3 1-1 2h-4l-1-2-3-1-2-3 1-3-1-2 2-3Z" transform="translate(0 2)"/><circle cx="12" cy="12" r="4"/>',
+    node:'<path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="M8 15V9l8 6V9"/>',
+    python:'<path d="M5 12V7a4 4 0 0 1 4-4h5a3 3 0 0 1 3 3v6H7a4 4 0 0 0-4 4v1M19 12v5a4 4 0 0 1-4 4h-5a3 3 0 0 1-3-3v-6h10a4 4 0 0 0 4-4V7"/><path d="M10 6h1m2 12h1"/>',
+    dotnet:'<path d="m9 3-3 18M18 3l-3 18M3 9h18M2 15h18"/>',
+    go:'<path d="M2 7h8M1 12h6M3 17h7M21 8a7 7 0 1 0 0 8v-4h-6"/>',
+    web:'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+    docs:'<path d="M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8M8 16h8"/>',
+    other:'<path d="m8 5-6 7 6 7m8-14 6 7-6 7m-3-16-2 18"/>'
+  };
+  return `<svg class="kind-icon" viewBox="0 0 24 24" aria-hidden="true">${paths[kind] || paths.other}</svg>`;
+}
+function mascotHtml(project, idle = false) {
+  const p = projectIdentity(project);
+  return `<span class="mascot" style="${projectStyle(p)}" aria-hidden="true"><img src="/assets/mascot-${idle ? "idle" : p.mascot}.png" width="128" height="128" alt="">${robotSvg(idle ? "sleeping" : "project")}</span>`;
+}
+// L'événement error ne remonte pas : capture aussi les images ajoutées par les rafraîchissements.
+globalThis.document?.addEventListener?.("error", (event) => {
+  const image = event.target;
+  if (image?.tagName === "IMG" && image.parentElement?.classList.contains("mascot")) image.parentElement.classList.add("image-failed");
+}, true);
+function projectChip(project, options = {}) {
+  const p = projectIdentity(project), tag = options.filter ? "button" : "span";
+  return `<${tag} class="project-chip" style="${projectStyle(p)}"${options.filter ? ` data-${options.filter}="${esc(p.key)}" aria-pressed="${esc(options.selected === p.key)}"` : ""}>${options.mascot ? mascotHtml(p) : ""}${kindIcon(p.kind)}<span class="project-chip-name" title="${esc(p.name)}">${esc(p.name)}</span></${tag}>`;
+}
+function renderTabs() {
+  $("list").hidden = currentTab !== "direct";
+  for (const tab of TABS) {
+    const selected = currentTab === tab.key;
+    $(tab.panel).hidden = !selected;
+    $(tab.id).setAttribute("aria-selected", String(selected)); $(tab.id).setAttribute("tabindex", selected ? "0" : "-1");
+    const count = tab.key === "direct" ? ` · ${jobs.filter(isActive).length} au travail` : tab.key === "historique" ? ` ${jobs.filter((j) => !isActive(j)).length}` : "";
+    setHtml($(tab.id), `${icon(tab.icon)}<span>${esc(tab.label)}<span class="tab-count">${esc(count)}</span></span>`);
+  }
+}
+function selectTab(tab, persist = true) {
+  currentTab = TABS.some((item) => item.key === tab) ? tab : "direct";
+  if (persist) {
+    const params = new URLSearchParams(location.hash.slice(1)); params.set("tab", currentTab);
+    if (globalThis.history?.replaceState) globalThis.history.replaceState(null, "", "#" + params.toString());
+    else location.hash = "#" + params.toString();
+  }
+  if (detailOpen) closeDetail();
+  renderTabs(); renderHistory(); renderConsumption();
+}
+$("dashboardTabs").addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-tab]"); if (tab) selectTab(tab.dataset.tab);
+});
+$("dashboardTabs").addEventListener("keydown", (event) => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const index = TABS.findIndex((tab) => tab.key === currentTab), step = event.key === "ArrowLeft" ? -1 : 1;
+  const next = event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : (index + step + TABS.length) % TABS.length;
+  selectTab(TABS[next].key); refocus($(TABS[next].id));
+});
+globalThis.addEventListener?.("hashchange", () => selectTab(new URLSearchParams(location.hash.slice(1)).get("tab"), false));
+
+let alertsEnabled = false;
+try { alertsEnabled = localStorage.getItem("codex-orch-alerts") === "1"; } catch {}
+const notified = new Set();
+let observedJobs = null;
+let observedSessions = null;
+const observedQuotas = new Map();
+function renderAlerts() {
+  const supported = typeof Notification !== "undefined";
+  const denied = supported && Notification.permission === "denied";
+  const enabled = supported && !denied && alertsEnabled && Notification.permission === "granted";
+  const button = $("alerts");
+  button.innerHTML = icon("bell") + (enabled ? " Alertes : activées" : " Alertes : désactivées"); button.disabled = !supported || denied;
+  button.setAttribute("aria-pressed", String(enabled));
+  button.title = !supported ? "Alertes indisponibles dans ce navigateur" : denied ? "Alertes refusées : autorisez-les dans les paramètres du navigateur" : enabled ? "Alertes activées" : "Alertes désactivées";
+}
+$("alerts").addEventListener("click", async () => {
+  if (typeof Notification === "undefined" || Notification.permission === "denied") return;
+  try {
+    if (alertsEnabled && Notification.permission === "granted") alertsEnabled = false;
+    else alertsEnabled = (await Notification.requestPermission()) === "granted";
+    try { localStorage.setItem("codex-orch-alerts", alertsEnabled ? "1" : "0"); } catch {}
+  } catch { alertsEnabled = false; }
+  renderAlerts();
+});
+function notifyOnce(id, title, jobId) {
+  if (!alertsEnabled || typeof Notification === "undefined" || Notification.permission !== "granted" || notified.has(id)) return;
+  const key = "codex-orch-alert:" + id;
+  try { if (sessionStorage.getItem(key)) { notified.add(id); return; } } catch {}
+  try {
+    const notification = new Notification(title);
+    notified.add(id);
+    try { sessionStorage.setItem(key, "1"); } catch {}
+    notification.onclick = () => {
+      window.focus();
+      if (jobId) {
+        const job = jobs.find((j) => j.id === jobId);
+        if (job) {
+          projectFilter = job.project?.key || null; selected = job.id;
+          if (isClosed(job)) { expandedProjects.add(job.project?.key); inactiveExpanded = true; }
+          taskFilter = null; expandProject(job.project?.key); openDetail(job.id);
+        }
+      }
+      notification.close();
+    };
+  } catch { /* Notification non prise en charge sur certaines plateformes. */ }
+}
+function checkJobAlerts(next) {
+  if (observedJobs) for (const job of next) {
+    const previous = observedJobs.get(job.id);
+    if (previous === job.state) continue;
+    const event = JSON.stringify([job.id, job.state, job.runs?.length || 0]);
+    // La revue est du travail de Claude, pas une sollicitation de l'utilisateur.
+    if (isInterrupted(job)) notifyOnce("failure:" + event, `Claude s'en occupe · ${issueLabel(job)} : ${job.spec || "Tâche sans titre"}`, job.id);
+  }
+  observedJobs = new Map(next.map((j) => [j.id, j.state]));
+}
+function checkSessionAlerts(next) {
+  if (observedSessions) for (const session of next) {
+    const decision = sessionDecision(session), previous = observedSessions.get(session.sessionId);
+    if (awaitsDecision(session) && previous !== decision) {
+      notifyOnce(JSON.stringify(["decision", session.sessionId, decision, session.lastActivityAt || session.startedAt || ""]), "À toi de répondre · " + (session.name || "Sans nom") + " · " + decision);
+    }
+  }
+  observedSessions = new Map(next.map((s) => [s.sessionId, awaitsDecision(s) ? sessionDecision(s) : null]));
+}
+function checkQuotaAlerts(data) {
+  for (const [provider, snapshot] of [["claude", data.claude], ["chatgpt", data.codex]]) {
+    for (const [name, value] of [["5h", snapshot?.primary], ["7d", snapshot?.secondary]]) {
+      if (!value || !Number.isFinite(value.usedPercent)) continue;
+      const key = provider + ":" + name, previous = observedQuotas.get(key);
+      const current = { reset: value.resetsAt ?? null, used: value.reset ? 0 : value.usedPercent, at: Date.parse(snapshot.observedAt) };
+      if (previous && current.at < previous.at) continue;
+      if (previous) for (const threshold of [80, 95]) {
+        const before = previous.reset === current.reset ? previous.used : 0;
+        if (before <= threshold && current.used > threshold) notifyOnce(JSON.stringify([key, current.reset, threshold]), `Quota ${provider === "claude" ? "Claude" : "ChatGPT"} ${name === "5h" ? "5 heures" : "7 jours"} : plus que ${remaining(current.used)} %`);
+      }
+      observedQuotas.set(key, current);
+    }
+  }
+  renderAlerts();
+}
+renderAlerts();
+
+async function api(path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (token && localMode) headers["x-codex-orch-token"] = token;
+  if ((opts.method || "GET").toUpperCase() === "POST") headers["x-codex-orch-csrf"] = "1";
+  let r;
+  try { r = await fetch(path, { ...opts, headers }); }
+  catch (error) { $("offline").hidden = false; throw error; }
+  updateOffline();
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 403
+    ? localMode ? "Ouvrez le tableau de bord depuis /codex-orch:dashboard ou https://<hôte distant>" : "Session Cloudflare expirée, rechargez la page"
+    : body?.error || ("HTTP " + r.status));
+  return body || {};
+}
+
+
+function dataAge(observedAt) {
+  const ms = Date.now() - (typeof observedAt === "number" ? observedAt : Date.parse(observedAt));
+  if (!Number.isFinite(ms)) return "âge inconnu";
+  if (ms < 60000) return "à l'instant";
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 60) return "il y a " + minutes + " min";
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? "il y a " + hours + " h" : "il y a " + Math.floor(hours / 24) + " j";
+}
+
+function countdown(resetsAt) {
+  const minutes = Math.ceil((resetsAt * 1000 - Date.now()) / 60000);
+  if (minutes <= 0) return "maintenant";
+  if (minutes < 60) return "dans " + minutes + " min";
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? "dans " + hours + " h " + minutes % 60 + " min" : "dans " + Math.floor(hours / 24) + " j " + hours % 24 + " h";
+}
+function resetDate(resetsAt) {
+  const date = new Date(resetsAt * 1000);
+  if (!Number.isFinite(date.getTime())) return "—";
+  if (date.toDateString() === new Date().toDateString()) return fmtTime(date);
+  return date.toLocaleString("fr-FR", { weekday:"short", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" }).replace(/ à |, /g, " ");
+}
+const remaining = (used) => Math.round(100 - Math.min(100, Math.max(0, Number(used) || 0)));
+function sparkline(points, name, color) {
+  const valid = (Array.isArray(points) ? points : []).filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).sort((a, b) => a[0] - b[0]);
+  if (valid.length < 3) return "";
+  const end = Date.now(), span = name === "5h" ? 86400000 : 7 * 86400000;
+  const visible = valid.filter((p) => p[0] >= end - span && p[0] <= end);
+  if (visible.length < 3 || visible.at(-1)[0] - visible[0][0] < 15 * 60000) return "";
+  const range = visible.at(-1)[0] - visible[0][0];
+  const coords = visible.map(([t, u]) => [1 + 98 * (t - visible[0][0]) / range, 27 - remaining(u) * .26]);
+  const path = coords.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
+  const values = visible.map((p) => remaining(p[1]));
+  const title = `${Math.min(...values)}–${Math.max(...values)} % restant sur ${name === "5h" ? "24 h" : "7 j"}`;
+  return `<svg class="sparkline${color}" viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title><polygon points="${esc(coords[0][0] + ',28 ' + path + ' ' + coords.at(-1)[0] + ',28')}" fill="currentColor" fill-opacity=".15"/><polyline points="${esc(path)}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+}
+function forecastLabel(points, prediction, value, name) {
+  if (!value || value.reset || !Number.isFinite(prediction) || prediction < Date.now() || !Number.isFinite(value.resetsAt) || prediction >= value.resetsAt * 1000) return "";
+  return `<span class="quota-forecast warn">${esc("Épuisement estimé : " + resetDate(prediction / 1000))}</span>`;
+}
+function quotaWindow(window, name, provider, points = [], prediction = null, windowName = "5h") {
+  if (!window) return `<div class="quota-window"><span>${esc(name)}</span><span class="note quota-missing">Données absentes</span></div>`;
+  const percent = window.reset ? 100 : remaining(window.usedPercent);
+  const resetAt = typeof window.resetsAt === "number" && Number.isFinite(window.resetsAt) && Number.isFinite(new Date(window.resetsAt * 1000).getTime()) ? window.resetsAt : null;
+  const color = percent >= 30 ? "" : percent >= 10 ? " mid" : " high";
+  const state = percent >= 30 ? "Normal" : percent >= 10 ? "Bas" : "Critique";
+  const trend = sparkline(points, windowName, color) + forecastLabel(points, prediction, window, windowName);
+  return `<div class="quota-window">
+    <span class="note">${esc(name)}</span>
+    <div class="quota-track" role="progressbar" aria-label="${esc(provider + " " + name + " : " + percent + " % restant")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${esc(percent)}"><div class="quota-fill${color}" style="transform:scaleX(${esc(percent / 100)})"></div></div>
+    <span class="quota-value" title="${esc(state)}">${esc(percent)}&nbsp;<small>%</small></span>
+    <span class="quota-state${color}">${esc(state)}</span><div class="note quota-reset">${window.reset ? "Réinitialisé · " : ""}Reset ${resetAt === null ? "—" : `<span data-reset-date="${esc(resetAt)}">${esc(resetDate(resetAt))}</span>`}${resetAt === null ? "" : ` · <span data-reset-at="${esc(resetAt)}">${esc(countdown(resetAt))}</span>`}</div>
+    ${trend ? `<div class="quota-trend">${trend}</div>` : ""}
+  </div>`;
+}
+
+function quotaCard(limits, provider, codex) {
+  const key = codex ? "chatgpt" : "claude";
+  const history = overview?.history?.[key] || {}, predictions = overview?.forecast?.[key] || {};
+  const refresh = codex && overview?.codexRefreshAvailable;
+  const claudeStatus = overview?.claudeUsageStatus?.status;
+  const emptyClaude = claudeStatus === "no-credentials" ? "Connexion Claude absente : lancez `claude auth login` dans un terminal"
+    : claudeStatus === "expired" ? "Connexion Claude expirée : relancez `claude auth login`"
+    : "Relevé Claude indisponible : lancez claude auth login sur ce PC, puis rechargez.";
+  const source = limits?.source === "claude-statusline" ? "status line" : "relevé direct";
+  return `<section class="quota-card" aria-label="${esc(provider)}">
+    <div class="quota-heading">${logo(codex ? "chatgpt" : "claude")}<h2>${esc(provider)}</h2><span class="note">${esc(limits?.planType || "—")}</span><span class="note" title="${esc(source)}" data-observed-at="${esc(limits?.observedAt || "")}">${esc(observedLabel(limits?.observedAt))}</span>${refresh ? `<button class="btn refresh-quota" id="refreshCodex" aria-label="${refreshingCodex ? "Rafraîchissement en cours" : "Rafraîchir les quotas ChatGPT"}"${refreshingCodex ? " disabled" : ""}>${icon("refresh")}</button>` : ""}</div>
+    ${limits ? `${quotaWindow(limits.primary, "5 heures", provider, history["5h"], predictions["5h"], "5h")}${quotaWindow(limits.secondary, "7 jours", provider, history["7d"], predictions["7d"], "7d")}`
+    : `<div class="note">${esc(codex ? "Pas encore de données ChatGPT" : emptyClaude)}</div>`}
+    ${!codex && overview?.claudeUsageStatus && claudeStatus !== "ok" && !(claudeStatus === "throttled" && limits?.observedAt && Date.now() - Date.parse(limits.observedAt) < 30 * 60_000) ? `<div class="note">${esc(overview.claudeUsageStatus.message || emptyClaude)}</div>` : ""}
+  </section>`;
+}
+
+function logo(provider, size = 20) {
+  const px = [16, 20, 28].includes(size) ? size : 20;
+  const rays = Array.from({length: 10}, (_, i) => `<path d="M16 4v7" transform="rotate(${esc(i * 36)} 16 16)"/>`).join("");
+  const loops = Array.from({length: 6}, (_, i) => `<path d="M16 7c-8-5-15 7-7 12l7 4 7-4v-8l-7-4-7 4v8" transform="rotate(${esc(i * 60)} 16 16)"/>`).join("");
+  return `<svg class="provider-logo" width="${esc(px)}" height="${esc(px)}" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="${provider === "claude" ? "#D97757" : "currentColor"}" stroke-width="${provider === "claude" ? "3" : "1.5"}" stroke-linecap="round" stroke-linejoin="round">${provider === "claude" ? rays : loops}</svg>`;
+}
+function observedLabel(iso) {
+  const date = new Date(iso);
+  return iso && Number.isFinite(date.getTime()) ? "relevé " + dataAge(iso) : "relevé indisponible";
+}
+
+function renderQuotas() {
+  const focused = document.activeElement?.id === "refreshCodex";
+  if (setHtml($("quotas"), quotaCard(overview?.claude, "Claude", false) + quotaCard(overview?.codex, "ChatGPT", true)) && focused) refocus($("refreshCodex"));
+  renderHeaderQuotas();
+}
+
+function quotaRing(window, label, key) {
+  const valid = typeof window?.usedPercent === "number" && Number.isFinite(window.usedPercent);
+  const used = valid ? window.reset ? 0 : Math.min(100, Math.max(0, window.usedPercent)) : null;
+  const color = used === null ? "missing" : used < 70 ? "low" : used < 90 ? "mid" : "high";
+  const state = used === null ? "Données absentes" : used < 70 ? "Normal" : used < 90 ? "Attention" : "Critique";
+  const reset = Number.isFinite(window?.resetsAt) && window.resetsAt > 0 ? window.resetsAt : null;
+  const percent = used === null ? "—" : `${used.toLocaleString("fr-FR", {maximumFractionDigits:1})} %`;
+  return `<button class="quota-ring ${esc(color)}" data-quota-ring="${esc(key)}" aria-label="${esc(label + " : " + (used === null ? state : percent + " utilisés · " + state) + " · Ouvrir Quotas")}" title="${esc(state)}"><span class="ring-graphic"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="ring-track" cx="22" cy="22" r="18"/><circle class="ring-value" cx="22" cy="22" r="18" pathLength="100" stroke-dasharray="${esc(used ?? 0)} 100"/></svg><span>${esc(percent)}</span></span><span class="ring-copy"><strong>${esc(label)}</strong><span class="ring-reset">${icon("refresh")}${reset === null ? "—" : `<span data-reset-at="${esc(reset)}">${esc(countdown(reset))}</span>`}</span></span></button>`;
+}
+function renderHeaderQuotas() {
+  const focused = document.activeElement?.closest("[data-quota-ring]")?.dataset.quotaRing;
+  const html = [["claude", "Claude"], ["codex", "ChatGPT"]].map(([key, label]) =>
+    quotaRing(overview?.[key]?.primary, label + " 5 h", key + "-5h") + quotaRing(overview?.[key]?.secondary, label + " 7 j", key + "-7d")).join("");
+  if (setHtml($("headerQuotas"), html) && focused !== undefined) refocus([...$("headerQuotas").querySelectorAll("[data-quota-ring]")].find((el) => el.dataset.quotaRing === focused));
+}
+$("headerQuotas").addEventListener("click", (event) => {
+  if (event.target.closest("[data-quota-ring]")) { selectTab("quotas"); refocus($("quotasTab")); }
+});
+function renderActivityIndicator() {
+  const active = jobs.filter(isActive), count = active.length;
+  $("activityIndicator").className = "activity-indicator" + (count ? " is-active" : "");
+  $("activityIndicator").setAttribute("aria-label", `${count ? "En cours · " + count + " / " + (meta.maxParallel ?? "—") + " agents actifs" : "Au repos · aucun agent actif"} · Voir les agents au travail`);
+  setHtml($("activityIndicator"), `<span class="activity-dot" aria-hidden="true"></span><span class="mascot-stack">${count ? active.slice(0, 4).map((j) => mascotHtml(jobProject(j))).join("") : mascotHtml({}, true)}${count > 4 ? `<span class="mascot-overflow">+${esc(count - 4)}</span>` : ""}</span><span class="activity-copy"><strong>${count ? "En cours" : "Au repos"}</strong><span>${count ? esc(count) + " / " + esc(meta.maxParallel ?? "—") + " agents actifs" : "Aucun agent actif"}</span></span>`);
+}
+$("activityIndicator").addEventListener("click", () => {
+  selectTab("direct"); $("agents").scrollIntoView?.({block:"start"}); refocus($("agentsTitle"));
+});
+
+const PERIODS = {"24h":{hours:24, buckets:24, label:"24 heures"}, "7d":{hours:168, buckets:7, label:"7 jours"}, "30d":{hours:720, buckets:30, label:"30 jours"}};
+function usageParts(job) {
+  const number = (value) => typeof value === "number" && Number.isFinite(value) ? Math.max(0, value) : 0;
+  const input = number(job.usage?.input_tokens), cache = Math.min(input, number(job.usage?.cached_input_tokens)), output = number(job.usage?.output_tokens);
+  return {input:input - cache, cache, output, total:input + output};
+}
+function consumptionData(period = consumptionPeriod, now = Date.now()) {
+  const config = PERIODS[period] || PERIODS["7d"], span = config.hours * 3600000, since = now - span, step = span / config.buckets;
+  const projects = new Map(), models = new Map(), buckets = Array.from({length:config.buckets}, (_, i) => ({at:since + i * step, end:since + (i + 1) * step, total:0}));
+  const total = {input:0, cache:0, output:0, total:0, incomplete:0, count:0};
+  for (const job of jobs) {
+    const at = Date.parse(job.createdAt);
+    if (!Number.isFinite(at) || at < since || at > now) continue;
+    const parts = usageParts(job), project = jobProject(job), model = job.model || job.requestedModel || "—";
+    if (!projects.has(project.key)) projects.set(project.key, {project, input:0, cache:0, output:0, total:0});
+    if (!models.has(model)) models.set(model, {model, total:0});
+    for (const key of ["input", "cache", "output", "total"]) { total[key] += parts[key]; projects.get(project.key)[key] += parts[key]; }
+    total.incomplete += Number(job.usageIncomplete === true || !job.usage);
+    total.count++;
+    models.get(model).total += parts.total;
+    buckets[Math.min(config.buckets - 1, Math.floor((at - since) / step))].total += parts.total;
+  }
+  return {...total, projects:[...projects.values()].sort((a,b) => b.total - a.total || a.project.name.localeCompare(b.project.name)), models:[...models.values()].sort((a,b) => b.total - a.total || a.model.localeCompare(b.model)), buckets};
+}
+function usageTitle(parts) {
+  const exact = (value) => value.toLocaleString("fr-FR");
+  return `Entrée hors cache : ${exact(parts.input)} · cache : ${exact(parts.cache)} · sortie : ${exact(parts.output)} · total : ${exact(parts.total)} tokens`;
+}
+function renderConsumption() {
+  const data = consumptionData(), config = PERIODS[consumptionPeriod];
+  $("consumptionTotal").textContent = fmtTok(data.total);
+  $("consumptionPeriod").textContent = "tokens sur " + config.label;
+  $("consumptionIncomplete").hidden = !data.incomplete;
+  $("consumptionIncomplete").textContent = `${data.incomplete} ${data.incomplete === 1 ? "tâche non mesurée" : "tâches non mesurées"} · Le total inclut uniquement les tokens connus.`;
+  $("consumptionPeriods").querySelectorAll("[data-period]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.period === consumptionPeriod)));
+  const maxProject = Math.max(1, ...data.projects.map((p) => p.total));
+  setHtml($("consumptionProjects"), data.projects.map((parts) => `<div class="consumption-project" title="${esc(usageTitle(parts))}">${mascotHtml(parts.project)}<span class="project-name">${esc(parts.project.name)}</span><div class="segment-track" role="img" aria-label="${esc(parts.project.name + " · " + usageTitle(parts))}"><span class="input" style="width:${esc(parts.input / maxProject * 100)}%"></span><span class="cache" style="width:${esc(parts.cache / maxProject * 100)}%"></span><span class="output" style="width:${esc(parts.output / maxProject * 100)}%"></span></div><strong>${esc(fmtTok(parts.total))}</strong></div>`).join("") || '<p class="note">Aucune consommation sur cette période.</p>');
+  const maxDaily = Math.max(1, ...data.buckets.map((b) => b.total));
+  $("consumptionDailyTitle").textContent = consumptionPeriod === "24h" ? "Activité par heure" : "Activité quotidienne";
+  $("consumptionDailyScale").textContent = "Maximum : " + fmtTok(maxDaily === 1 && !data.total ? 0 : maxDaily) + " tokens";
+  setHtml($("consumptionDaily"), data.buckets.map((bucket, i) => {
+    const date = new Date(bucket.at), label = consumptionPeriod === "24h" ? date.getHours() + " h" : date.toLocaleDateString("fr-FR", {day:"numeric", month:"short"});
+    const title = `${date.toLocaleString("fr-FR")} – ${new Date(bucket.end).toLocaleString("fr-FR")} : ${bucket.total.toLocaleString("fr-FR")} tokens`;
+    const show = data.buckets.length <= 7 || i % (consumptionPeriod === "24h" ? 4 : 5) === 0 || i === data.buckets.length - 1;
+    return `<div class="histogram-column" role="img" aria-label="${esc(title)}" title="${esc(title)}"><div class="histogram-bar" style="height:${esc(bucket.total / maxDaily * 140)}px"></div><small>${show ? esc(label) : "&nbsp;"}</small></div>`;
+  }).join(""));
+  setHtml($("consumptionModels"), data.models.map((model) => {
+    const share = data.total ? model.total / data.total * 100 : 0;
+    return `<div class="model-share" title="${esc(model.total.toLocaleString("fr-FR") + " tokens")}"><div class="row"><span>${esc(modelName(model.model))}</span><strong>${esc(share.toLocaleString("fr-FR", {maximumFractionDigits:1}))} %</strong></div><div class="token-track" role="img" aria-label="${esc(modelName(model.model) + " : " + share.toLocaleString("fr-FR", {maximumFractionDigits:1}) + " %")} "><span style="width:${esc(share)}%"></span></div></div>`;
+  }).join("") || '<p class="note">Aucun modèle sur cette période.</p>');
+}
+$("consumptionPeriods").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-period]");
+  if (button && Object.hasOwn(PERIODS, button.dataset.period)) { consumptionPeriod = button.dataset.period; renderConsumption(); }
+});
+
+function renderLegend() {
+  const states = [
+    ["queued", "Claude attend un créneau pour Codex.", "Rien. Claude gère la file."],
+    ["running", "Codex réalise la tâche pour Claude.", "Rien. Claude suit l'exécution."],
+    ["fixing", "Claude fait corriger le travail de Codex.", "Rien. Claude s'en occupe."],
+    ["done", "Codex a terminé, Claude vérifie.", "Rien. Si la session Claude est fermée, rouvre-la pour qu'elle termine."],
+    ["merged", "Les changements sont intégrés.", "Aucune action."],
+    ["discarded", "Claude a écarté le résultat.", "Rien. Claude décide de la suite."],
+    ["failed", "L'exécution de Codex a échoué.", "Rien. Claude analyse l'erreur et gère la reprise."],
+    ["timeout", "Codex a atteint le temps maximal.", "Rien. Claude ajuste le délai et gère la reprise."],
+    ["quota", "La limite d'usage est atteinte.", "Rien. Claude gère la reprise après réinitialisation."],
+    ["cancelled", "L'exécution a été interrompue.", "Rien. Claude décide de la suite."],
+    ["stale", "La tâche interrompue n'a pas été reprise depuis longtemps.", "Rien. Claude gère le travail partiel."],
+    ["decision", "Claude attend ta réponse", "Réponds dans la session Claude."]
+  ];
+  const card = ([state, meaning, action]) => `<article class="legend-card" data-legend-state="${esc(state)}"><div class="row">${icon(STATE_ICONS[state])}${badge(state)}</div><p><strong>Signification :</strong> ${esc(meaning)}</p><p><strong>À faire :</strong> ${esc(action)}</p></article>`;
+  setHtml($("legendStates"), `<section class="legend-column" data-actor="user"><h3>Ton action</h3>${states.filter(([state]) => state === "decision").map(card).join("")}</section><section class="legend-column" data-actor="managed"><h3>Géré par Claude / Codex</h3><div class="managed-legend">${states.filter(([state]) => state !== "decision").map(card).join("")}</div></section>`);
+  setHtml($("legendNotes"), `<section class="legend-note"><h3>Quotas utilisés</h3><p><span class="quota-state">Vert · moins de 70 % · Normal</span></p><p><span class="quota-state mid">Bleu · de 70 à moins de 90 % · Surveillance</span></p><p><span class="quota-state high">Rouge · 90 % et plus · Critique</span></p><p>Anneau gris « — » : données absentes. Les cartes Quotas indiquent le pourcentage restant.</p></section><section class="legend-note"><h3>Segments de consommation</h3><div class="segment-legend"><span><i class="segment-key"></i>Entrée hors cache</span><span><i class="segment-key cache"></i>Cache</span><span><i class="segment-key output"></i>Sortie</span></div><p>Le cache est inclus dans les tokens d'entrée : il est soustrait de l'entrée pour éviter tout double comptage.</p></section><section class="legend-note"><h3>${icon("gauge")} Effort</h3><p>Intensité de raisonnement demandée au modèle, de 1 à 5. Ce n'est pas une progression.</p>${["low", "medium", "high", "xhigh", "max"].map((effort) => effortGauge(effort, true)).join("")}</section>`);
+}
+
+function sessions() {
+  return Array.isArray(overview?.sessions) ? overview.sessions.filter((s) => s && typeof s === "object") : [];
+}
+
+function projectGroups() {
+  const groups = new Map();
+  const add = (item, kind) => {
+    const project = projectIdentity(item.project || {key: item.repoRoot || item.cwd || "unknown", name: item.repoName || "Projet inconnu", root: item.repoRoot || item.cwd || "—"});
+    if (!groups.has(project.key)) groups.set(project.key, {...project, sessions: [], jobs: [], active: false, priority: false, at: 0});
+    const group = groups.get(project.key);
+    group[kind].push(item);
+    group.priority ||= kind === "sessions" ? item.status === "waiting" || awaitsDecision(item) : isActive(item) || needsReview(item);
+    group.at = Math.max(group.at, Date.parse(kind === "sessions" ? item.lastActivityAt : item.updatedAt) || 0);
+  };
+  sessions().forEach((s) => add(s, "sessions"));
+  jobs.forEach((j) => add(j, "jobs"));
+  for (const group of groups.values()) group.active = group.priority || group.at >= Date.now() - 7 * 86400000;
+  return [...groups.values()].sort((a, b) => Number(b.priority) - Number(a.priority) || b.at - a.at || a.name.localeCompare(b.name));
+}
+
+function renderProjectFilters() {
+  const focused = document.activeElement?.closest("[data-project-filter]")?.dataset.projectFilter;
+  const changed = setHtml($("projectFilters"), `<button class="btn" data-project-filter="" aria-pressed="${esc(projectFilter === null)}">Tous</button>` + projectGroups().filter((p) => showClosed || p.active).map((p) => projectChip(p, {filter:"project-filter", selected:projectFilter, mascot:true})).join(""));
+  if (changed && focused !== undefined) refocus([...$("projectFilters").querySelectorAll("[data-project-filter]")].find((el) => el.dataset.projectFilter === focused));
+}
+
+function visibleJobs() {
+  return jobs.filter((j) => (projectFilter === null || j.project?.key === projectFilter) && (showClosed || expandedProjects.has(j.project?.key) || !isClosed(j)));
+}
+
+function filterProject(key) {
+  taskFilter = null;
+  projectFilter = key || null;
+  expandProject(projectFilter);
+  if (!visibleJobs().some((j) => j.id === selected)) {
+    selected = mobile() ? null : visibleJobs()[0]?.id || null;
+    detail = null; renderDetail(); loadDetail();
+  }
+  renderList();
+}
+
+$("projectFilters").addEventListener("click", (e) => {
+  const button = e.target.closest("[data-project-filter]");
+  if (button) filterProject(button.dataset.projectFilter);
+});
+
+$("quotas").addEventListener("click", (e) => {
+  if (e.target.closest("#refreshCodex")) refreshCodex();
+});
+
+async function refreshCodex() {
+  if (refreshingCodex) return;
+  refreshingCodex = true; renderQuotas();
+  try {
+    const r = await api("/api/codex-limits/refresh", { method: "POST" });
+    if (!r.ok) throw new Error(r.error || "Rafraîchissement ChatGPT impossible");
+    overview = { ...overview, codex: r.codex ?? null };
+    checkQuotaAlerts(overview);
+    $("overviewError").textContent = "";
+    toast("Quotas ChatGPT actualisés.");
+  } catch (e) {
+    $("overviewError").textContent = e.message;
+    toast("Échec : " + e.message);
+  } finally { refreshingCodex = false; renderQuotas(); }
+}
+
+async function loadOverview() {
+  try {
+    overview = await api("/api/overview");
+    checkSessionAlerts(sessions());
+    renderAttention(); renderStats();
+    checkQuotaAlerts(overview);
+    $("overviewError").textContent = "";
+    $("accessUser").hidden = overview.mode !== "remote" || !overview.user;
+    $("accessUser").textContent = overview.mode === "remote" ? overview.user || "" : "";
+    renderQuotas(); renderList(); renderAgents();
+  } catch (e) { $("overviewError").textContent = e.message; }
+}
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 4000);
+}
+
+// Ce que la session attend de l'utilisateur, en clair.
+function waitingLabel(waitingFor) {
+  const raw = String(waitingFor || "");
+  if (/permission|approv|authori/i.test(raw)) return "autorisation à valider";
+  if (!raw || /input|question|answer/i.test(raw)) return "réponse à donner";
+  return raw;
+}
+// Seules les sessions bloquées sur l'utilisateur sont des actions : autorisation ou question
+// en cours (waiting), ou tour terminé sur une question (encadré « prochaine étape » de l'app).
+// Une session simplement inactive n'attend rien.
+const awaitsDecision = (s) => s.status === "waiting" || !!s.pendingAsk;
+const sessionDecision = (s) => s.pendingAsk || s.lastAssistantText || (s.waitingFor ? waitingLabel(s.waitingFor) : "Claude attend ta réponse.");
+function attentionItems() {
+  return sessions().filter(awaitsDecision).map((s) => ({
+    kind:"session", id:s.sessionId, name:s.name || "Sans nom", project:s.project, at:s.lastActivityAt || s.startedAt,
+    decision:true, label:"Décision à prendre", ask:sessionDecision(s), recap:s.recap || "",
+  }))
+    .sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
+}
+function decisionHtml(item, scope = "live") {
+  const key = scope + ":" + item.id, open = expandedDecisions.has(key);
+  return `<details class="attention-item" data-decision-key="${esc(key)}"${open ? " open" : ""}><summary class="attention-row" data-attention-id="${esc(item.id)}" data-attention-kind="session" data-project-control="${esc(key)}" aria-expanded="${esc(open)}"><span class="decision-light" aria-hidden="true"></span>${mascotHtml(item.project)}${projectChip(item.project)}<span class="decision-copy"><span class="attention-question" title="${esc(item.ask)}">${icon("person")}${esc(item.ask)}</span><span class="decision-session">${logo("claude", 16)}${esc(item.name)}</span></span><span class="decision-age" data-decision-since="${esc(item.at || "")}">${esc(waitingSince(item.at))}</span></summary><div class="decision-body"><p class="decision-question">${esc(item.ask)}</p><p class="decision-instruction">Réponds dans la session Claude « ${esc(item.name)} ».</p>${projectChip(item.project)}${item.recap ? `<h4>Résumé du tour</h4><p class="decision-recap">${esc(item.recap)}</p>` : ""}</div></details>`;
+}
+function rememberDecision(panel) {
+  const key = panel?.dataset?.decisionKey;
+  if (key === undefined) return;
+  if (panel.open) expandedDecisions.add(key); else expandedDecisions.delete(key);
+  panel.querySelector?.("summary")?.setAttribute("aria-expanded", String(panel.open));
+}
+function waitingSince(at) {
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 60000));
+  if (!Number.isFinite(minutes)) return "depuis une durée inconnue";
+  return minutes < 60 ? "depuis " + minutes + " min" : minutes < 1440 ? "depuis " + Math.floor(minutes / 60) + " h" : "depuis " + Math.floor(minutes / 1440) + " j";
+}
+function robotSvg(state) {
+  const tone = ({running:"live", fixing:"live", done:"ok", merged:"ok", failed:"error", timeout:"error", cancelled:"error", quota:"quota"})[state] || "muted";
+  const eyes = state === "sleeping" ? '<path d="M14 25h5m6 0h5"/>' : '<g class="robot-eyes"><circle cx="16" cy="25" r="2" fill="currentColor"/><circle cx="28" cy="25" r="2" fill="currentColor"/></g>';
+  return `<svg class="agent-robot robot-${esc(tone)}" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 14V9M6 24H3v7h3m32-7h3v7h-3"/><circle class="robot-antenna" cx="22" cy="6" r="3" fill="currentColor"/><rect x="6" y="14" width="32" height="25" rx="8"/>${eyes}<path d="M17 33h10"/></svg>`;
+}
+const agentStateLabel = (j) => LABEL[j.state] || (j.state === "fixing" ? "En correction" : j.state);
+function agentCardHtml(j) {
+  const activity = j.lastEvent || "En attente du premier événement…";
+  const p = jobProject(j);
+  return `<button class="agent-card${arrivalClass(seenAgents, j.id)}${["running", "fixing"].includes(j.state) ? " is-working" : ""}" style="${projectStyle(p)}" data-agent-id="${esc(j.id)}" aria-label="${esc("Agent : " + (j.title || j.spec) + ", " + agentStateLabel(j))}">
+    ${badge(j.state, j)}<span class="agent-heading">${mascotHtml(p)}<span class="agent-info">${projectChip(p)}<span class="agent-title" title="${esc(j.spec)}">${esc(j.title || j.spec)}</span><span class="agent-activity" title="${esc(activity)}">${esc(activity)}</span></span></span>
+    <span class="agent-footer"><span>${icon("chrono")}<span data-clock="${esc(j.id)}">${esc(fmtClock(elapsed(j)))}</span></span><span>${icon("tokens")}${facts(j).tokens === null ? "Non mesurés" : esc(fmtTok(facts(j).tokens)) + " tokens"}</span>${modelChip(j.requestedModel || j.model)}${j.effort ? effortGauge(j.effort, true) : ""}${j.fixCount ? `<span>fix ${esc(j.fixCount)}</span>` : ""}</span>
+    ${["running", "fixing"].includes(j.state) ? '<span class="agent-progress" role="progressbar" aria-label="Exécution en cours, progression indéterminée"></span>' : ""}
+  </button>`;
+}
+function agentHistoryHtml(j) {
+  const p = jobProject(j), tokens = facts(j).tokens;
+  return `<button class="agent-history-row" style="${projectStyle(p)}" data-agent-id="${esc(j.id)}" aria-label="${esc("Agent : " + (j.title || j.spec) + ", " + agentStateLabel(j))}">${mascotHtml(p)}${projectChip(p)}<span class="agent-history-spec" title="${esc(j.spec)}">${esc(j.title || j.spec)}</span>${badge(j.state, j)}<span class="history-duration">${icon("chrono")}<span data-elapsed="${esc(j.id)}">${esc(fmtDur(elapsed(j)))}</span></span><span class="history-tokens">${icon("tokens")}${tokens === null ? "Tokens non mesurés" : esc(fmtTok(tokens)) + " tokens"}</span>${needsReview(j) && j.state !== "done" ? `<span class="agent-review" title="${esc(reviewExplanation(j))}">Vérif. Claude</span>` : ""}</button>`;
+}
+function renderAgents() {
+  const focusedId = document.activeElement?.closest("#agents [data-agent-id]")?.dataset.agentId;
+  const active = jobs.filter(isActive);
+  $("agentsCount").textContent = active.length + " au travail";
+  const changed = setHtml($("activeAgents"), active.length ? active.map(agentCardHtml).join("") : `<div class="agent-empty">${mascotHtml({}, true)}Aucun agent au travail</div>`);
+  const review = jobs.filter(needsReview);
+  $("reviewAgentsPanel").hidden = !review.length;
+  const reviewChanged = setHtml($("reviewAgents"), review.map(reviewCardHtml).join(""));
+  if ((changed || reviewChanged) && focusedId !== undefined) refocus([...$("agents").querySelectorAll("[data-agent-id]")].find((el) => el.dataset.agentId === focusedId) || $("agentsTitle"));
+  renderTabs(); renderHistory();
+  renderActivityIndicator();
+}
+function reviewWaitMessage(job) {
+  if (!needsReview(job)) return "";
+  const ended = Date.parse(facts(job).endedAt || job.updatedAt || job.createdAt);
+  if (!Number.isFinite(ended) || Date.now() - ended <= 2 * 3600000) return "";
+  const id = job.claudeSession?.id || job.claudeSession?.sessionId;
+  const session = id ? sessions().find((s) => s.sessionId === id) : null;
+  if (session && ["busy", "waiting"].includes(session.status)) return "";
+  return `En attente — la session Claude « ${session?.name || job.claudeSession?.name || "qui l'a lancé"} » est inactive`;
+}
+function reviewCardHtml(job) {
+  const waiting = reviewWaitMessage(job);
+  return `<button class="review-card" data-agent-id="${esc(job.id)}" style="${projectStyle(jobProject(job))}" aria-label="${esc((job.title || job.spec) + ", Vérif. Claude")}">${mascotHtml(jobProject(job))}${projectChip(jobProject(job))}<span class="review-task">${esc(job.title || job.spec)}${waiting ? `<small>${esc(waiting)}</small>` : ""}</span>${badge("done", job)}</button>`;
+}
+function historyDay(value) {
+  const date = new Date(value), today = new Date(), yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
+  if (!Number.isFinite(date.getTime())) return {key:"unknown", label:"Date inconnue"};
+  return {key:date.toDateString(), label:date.toDateString() === today.toDateString() ? "Aujourd’hui" : date.toDateString() === yesterday.toDateString() ? "Hier" : date.toLocaleDateString("fr-FR", {day:"numeric", month:"long", year:"numeric"})};
+}
+function renderHistory() {
+  const focusedId = document.activeElement?.closest("#historyPanel [data-agent-id]")?.dataset.agentId;
+  const focusedFilter = document.activeElement?.closest("[data-history-filter]")?.dataset.historyFilter;
+  const filterChanged = setHtml($("historyFilters"), `<button class="btn" data-history-filter="" aria-pressed="${esc(historyFilter === null)}">Tous</button>` + projectGroups().filter((p) => p.jobs.some((j) => !isActive(j))).map((p) => projectChip(p, {filter:"history-filter", selected:historyFilter, mascot:true})).join(""));
+  const recent = jobs.filter((j) => !isActive(j) && (historyFilter === null || jobProject(j).key === historyFilter)).sort((a,b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+  const days = new Map();
+  for (const j of recent) {
+    const day = historyDay(j.updatedAt || facts(j).endedAt || j.createdAt);
+    if (!days.has(day.key)) days.set(day.key, {label:day.label, jobs:[]});
+    days.get(day.key).jobs.push(j);
+  }
+  const changed = setHtml($("recentAgents"), [...days.values()].map((day) => `<section><h3 class="history-day">${esc(day.label)}</h3>${day.jobs.map(agentHistoryHtml).join("")}</section>`).join("") || '<p class="note">Aucune tâche dans l’historique.</p>');
+  if (changed && focusedId !== undefined) refocus([...$("recentAgents").querySelectorAll("[data-agent-id]")].find((el) => el.dataset.agentId === focusedId) || $("historyTab"));
+  if (filterChanged && focusedFilter !== undefined) refocus([...$("historyFilters").querySelectorAll("[data-history-filter]")].find((el) => el.dataset.historyFilter === focusedFilter));
+}
+$("historyFilters").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-history-filter]");
+  if (button) { historyFilter = button.dataset.historyFilter || null; renderHistory(); }
+});
+$("recentAgents").addEventListener("click", (event) => {
+  const card = event.target.closest("[data-agent-id]");
+  if (card) openDetail(card.dataset.agentId, {kind:"history", id:card.dataset.agentId});
+});
+$("agents").addEventListener("click", (event) => {
+  const card = event.target.closest("[data-agent-id]");
+  if (!card) return;
+  openDetail(card.dataset.agentId, {kind:"agent", id:card.dataset.agentId});
+  if (!mobile()) $("detail").scrollIntoView?.({block:"nearest"});
+});
+function renderAttention() {
+  const items = attentionItems(), focused = document.activeElement?.closest("#attention [data-attention-id]")?.dataset.attentionId;
+  $("attentionHeading").hidden = !items.length;
+  const status = `${items.length} ${items.length === 1 ? "décision t'attend" : "décisions t'attendent"}`;
+  if ($("attentionStatus").textContent !== status) $("attentionStatus").textContent = status;
+  const changed = setHtml($("attentionList"), items.length ? items.map((item) => decisionHtml(item)).join("") : `<div class="attention-calm">${logo("claude")}${mascotHtml({}, true)}<span>Rien à faire pour toi — Claude et Codex s'en occupent</span></div>`);
+  if (changed && focused !== undefined) refocus([...$("attentionList").querySelectorAll("[data-attention-id]")].find((el) => el.dataset.attentionId === focused));
+}
+$("attentionList").addEventListener("toggle", (event) => rememberDecision(event.target), true);
+$("attentionStats").addEventListener("click", () => {
+  selectTab("direct"); $("headerMenu").open = false; $("attention").scrollIntoView?.({block:"start"});
+  refocus($("attentionList").querySelector?.("summary"));
+});
+function renderStats() {
+  renderActivityIndicator();
+  const focused = document.activeElement?.id;
+  const active = jobs.filter((j) => isActive(j)).length;
+  const attention = attentionItems(), review = jobs.filter((j) => needsReview(j)).length;
+  const changed = setHtml($("stats"), `<button class="stat-pill" id="activeJobs" aria-pressed="${esc(taskFilter === "active")}" title="Tâches en file ou en cours">${esc(active)}/${esc(meta.maxParallel ?? "?")} en cours</button>` +
+    (review ? `<button class="stat-pill review" id="reviewJobs" aria-pressed="${esc(taskFilter === "review")}" title="${esc(reviewExplanation())}">${logo("claude", 16)}${esc(review)} Vérif. Claude</button>` : ""));
+  $("attentionStats").hidden = !attention.length;
+  $("attentionStats").setAttribute("aria-label", `À toi : ${attention.length} ${attention.length === 1 ? "décision" : "décisions"}`);
+  setHtml($("attentionStats"), `<span class="decision-light" aria-hidden="true"></span>${icon("person")}À toi : ${esc(attention.length)}`);
+  if (changed && ["activeJobs", "reviewJobs", "attentionStats"].includes(focused)) refocus($(focused));
+}
+function modelName(model) {
+  const names = {"gpt-6.1-sol":"GPT-6.1 Sol", "gpt-6-luna":"GPT-6 Luna", "claude-opus-5-5":"Opus 5.5", "claude-sonnet-5-5":"Sonnet 5.5", "claude-haiku-5-5":"Haiku 5.5", "claude-fable-5-2":"Fable 5.2"};
+  return Object.hasOwn(names, model) ? names[model] : model || "—";
+}
+function modelChip(model, provider = "chatgpt") { return `<span class="model-chip">${icon("chip")}${esc(modelName(model))}</span>`; }
+function effortGauge(effort, compact = false) {
+  const values = ["low", "medium", "high", "xhigh", "max"], labels = ["faible", "moyen", "élevé", "très élevé", "maximal"];
+  const index = values.indexOf(effort), level = index + 1, label = labels[index] || "—";
+  return `<span class="effort effort-${esc(level)}" role="img" aria-label="${esc("Effort : " + label + ", " + level + " sur 5")}" title="${esc(effort || "—")}">${icon("gauge")}<span class="effort-bars" aria-hidden="true">${values.map((_, i) => `<i class="${i < level ? "filled" : ""}"></i>`).join("")}</span><span aria-hidden="true">${compact ? "" : "effort "}${esc(label)}</span></span>`;
+}
+const tierName = (tier) => ({light:"Léger", standard:"Standard", heavy:"Renforcé"})[tier] || "";
+const tierBadge = (tier) => tierName(tier) ? `<span class="badge tier">${esc(tierName(tier))}</span>` : "";
+function issueLabel(job) {
+  return job.state === "quota" ? "Interrompue : quota ChatGPT · " + (Number.isFinite(job.resetAt) ? "reprise après " + fmtTime(job.resetAt) : "reset inconnu") : job.state === "timeout" ? "Délai dépassé" : "Échec";
+}
+function modelSettings(job) {
+  const runs = Array.isArray(job.runs) ? job.runs : [];
+  const ranks = {light:0, standard:1, heavy:2};
+  const risen = runs.some((run, i) => i && ranks[run.tier] > ranks[runs[i - 1].tier]) || runs.length && ranks[job.tier] > ranks[runs[0].tier];
+  const requested = job.requestedModel || job.model;
+  const fallback = [...new Set(runs.filter((run) => run.model && run.model !== requested && (!run.tier || !job.tier || run.tier === job.tier)).map((run) => run.model))];
+  return `<span class="model-settings">${modelChip(requested)}${job.effort ? effortGauge(job.effort) : ""}${tierBadge(job.tier)}${risen ? '<span class="tier-rise">↑ remonté</span>' : ""}${fallback.map((model) => `<span class="model-fallback">repli : ${esc(modelName(model))}</span>`).join("")}</span>`;
+}
+function cardHtml(j) {
+  const active = isActive(j);
+
+  return `<button class="card${j.id === selected ? " sel" : ""}" style="${projectStyle(jobProject(j))}" data-id="${esc(j.id)}" aria-pressed="${esc(j.id === selected)}">
+    <span class="row">${mascotHtml(jobProject(j))}${projectChip(jobProject(j))}${badge(j.state, j)}</span>
+    ${modelSettings(j)}
+    <span class="meta"><span title="${esc(j.spec)}">${esc(j.title || j.spec)}</span><span class="nowrap" data-elapsed="${esc(j.id)}">${esc(fmtDur(elapsed(j)))}</span>${j.fixCount ? `<span>fix ${esc(j.fixCount)}/${esc(meta.maxFix)}</span>` : ""}<span>${facts(j).tokens === null ? "non mesurés" : active && !facts(j).tokens ? "tokens comptés en fin de tour" : esc(fmtTok(facts(j).tokens)) + " tokens"}</span></span>
+    ${j.claudeSession?.name ? `<span class="meta">Session : ${esc(j.claudeSession.name)}</span>` : ""}
+
+    ${!active && !isInterrupted(j) && j.summary ? `<span class="meta">${esc(j.summary.split("\n")[0].slice(0, 140))}</span>` : ""}
+    ${isInterrupted(j) ? `<span class="err-line">${esc(issueLabel(j))}</span>` : ""}
+    ${isStale(j) ? `<span class="meta">En suspens : aucune reprise ${esc(waitingSince(j.updatedAt))}</span>` : ""}
+  </button>`;
+}
+
+const PROJECT_FILTERS = [["all", "Tout"], ["active", "En cours"], ["review", "Vérif. Claude"], ["merged", "Fusionnées"], ["discarded", "Abandonnées"], ["failures", "Échecs/interrompues"], ["cancelled", "Annulées"]];
+const PROJECT_GROUPS = [["active", "En cours"], ["review", "Vérif. Claude"], ["decision", "Décision attendue — à toi"], ["failures", "Échecs/interrompues"], ["merged", "Fusionnées"], ["discarded", "Abandonnées"], ["cancelled", "Annulées"]];
+function projectView(key) {
+  if (!projectViews.has(key)) projectViews.set(key, {filter:"all", mode:"state"});
+  return projectViews.get(key);
+}
+function projectJobGroup(job) {
+  if (needsReview(job) || job.state === "done") return "review";
+  if (isActive(job) || ["queued", "running", "fixing"].includes(job.state)) return "active";
+  return ["merged", "discarded", "cancelled"].includes(job.state) ? job.state : "failures";
+}
+function projectJobs(p) {
+  const filter = projectView(p.key).filter;
+  return p.jobs.filter((job) => (filter === "all" || projectJobGroup(job) === filter) && (!taskFilter || projectJobGroup(job) === (taskFilter === "active" ? "active" : "review")));
+}
+function projectRowHtml(job) {
+  const state = needsReview(job) ? "done" : isStale(job) ? "stale" : job.state, waiting = reviewWaitMessage(job);
+  return `<button class="card project-event" style="${projectStyle(jobProject(job))}" data-id="${esc(job.id)}" aria-pressed="${esc(selected === job.id)}"><span class="timeline-dot state-${esc(state)}" aria-hidden="true"></span><span class="project-event-copy"><span class="title" title="${esc(job.spec)}">${esc(job.title || job.spec)}</span><span class="project-event-metrics"><span>${icon("chrono")}<span data-elapsed="${esc(job.id)}">${esc(fmtDur(elapsed(job)))}</span></span><span>${icon("tokens")}${facts(job).tokens === null ? "Tokens non mesurés" : esc(fmtTok(facts(job).tokens)) + " tokens"}</span><span>${logo("claude", 16)}Session Claude « ${esc(job.claudeSession?.name || "qui l'a lancé")} »</span></span>${waiting ? `<small class="review-wait">${esc(waiting)}</small>` : ""}${isInterrupted(job) ? `<small class="project-issue">${esc(issueLabel(job))} · Claude gère la suite</small>` : ""}${isStale(job) ? '<small class="note">En suspens · géré par Claude</small>' : ""}</span>${badge(job.state, job)}</button>`;
+}
+function projectSessionHtml(session) {
+  const decision = awaitsDecision(session), state = decision ? "À toi" : session.status === "busy" ? "Claude travaille" : "Claude inactive";
+  const note = session.status === "busy" || decision ? "" : session.recap || session.lastAssistantText;
+  return `<div class="session-item"><div class="session-row" tabindex="-1" data-session-id="${esc(session.sessionId)}">${logo("claude", 16)}${decision ? '<span class="decision-light" aria-hidden="true"></span>' : ""}<span class="session-name">${esc(session.name || "Sans nom")}</span>${modelChip(session.model, "claude")}<span class="session-status ${decision ? "decision" : session.status === "busy" ? "busy" : "idle"}">${decision ? icon("person") : ""}${esc(state)}</span>${session.jobCount > 0 ? `<span class="session-info">${esc(session.jobCount)} tâches</span>` : ""}</div>${note ? `<p class="session-note" title="${esc(note)}">${esc(note)}</p>` : ""}</div>`;
+}
+function projectActivityHtml(p) {
+  const view = projectView(p.key), shown = projectJobs(p);
+  if (view.mode === "chronology") {
+    const days = new Map();
+    for (const job of [...shown].sort((a,b) => (Date.parse(b.updatedAt || b.createdAt) || 0) - (Date.parse(a.updatedAt || a.createdAt) || 0))) {
+      const day = historyDay(job.updatedAt || facts(job).endedAt || job.createdAt);
+      if (!days.has(day.key)) days.set(day.key, {label:day.label, jobs:[]});
+      days.get(day.key).jobs.push(job);
+    }
+    return [...days.values()].map((day) => `<section class="project-day"><h4>${esc(day.label)} · ${esc(day.jobs.length)}</h4><div class="project-events">${day.jobs.map(projectRowHtml).join("")}</div></section>`).join("") || '<p class="note">Aucune tâche pour ce filtre.</p>';
+  }
+  const decisions = view.filter === "all" ? attentionItems().filter((item) => item.project?.key === p.key) : [];
+  return PROJECT_GROUPS.map(([key, label]) => {
+    const group = shown.filter((job) => projectJobGroup(job) === key), count = key === "decision" ? decisions.length : group.length;
+    if (!count) return "";
+    const control = JSON.stringify([p.key, key]), open = projectGroupDisclosure.get(control) !== false;
+    return `<details class="project-job-group group-${esc(key)}" data-project-group="${esc(control)}" data-job-group="${esc(key)}"${open ? " open" : ""}><summary data-project-control="${esc(control)}" aria-expanded="${esc(open)}">${key === "decision" ? icon("person") : logo("claude", 16)}${esc(label)}<span class="group-count">${esc(count)}</span></summary><div class="project-events">${key === "decision" ? decisions.map((item) => decisionHtml(item, p.key)).join("") : group.map(projectRowHtml).join("")}</div></details>`;
+  }).join("") || '<p class="note">Aucune tâche pour ce filtre.</p>';
+}
+function projectStateBar(p) {
+  const counts = new Map();
+  for (const job of p.jobs) {
+    const state = needsReview(job) ? "done" : isStale(job) ? "stale" : Object.hasOwn(LABEL, job.state) ? job.state : "stale";
+    counts.set(state, (counts.get(state) || 0) + 1);
+  }
+  return `<div class="project-state-bar" role="group" aria-label="Répartition des ${esc(p.jobs.length)} tâches par état">${[...counts].map(([state, count]) => `<button class="state-segment state-${esc(state)}" style="flex-grow:${esc(count)}" data-project-state="${esc(p.key)}" data-state-filter="${esc(projectJobGroup({state, facts:{active:["queued","running","fixing"].includes(state), needsReview:state === "done"}}))}" data-project-control="${esc(JSON.stringify([p.key,"bar",state]))}" aria-label="${esc((LABEL[state] || state) + " : " + count + " tâches")}" title="${esc((LABEL[state] || state) + " : " + count)}"><span></span></button>`).join("")}</div>`;
+}
+function projectHtml(p, maxTokens = 1) {
+  const cost = projectCost(p.jobs), tokens = cost.input + cost.output, open = projectDisclosure.get(p.key) === true, view = projectView(p.key);
+  const working = p.jobs.filter(isActive).length, review = p.jobs.filter(needsReview).length, decisions = p.sessions.filter(awaitsDecision).length;
+  const counter = (n, label, name, title = "") => `<span class="project-counter" aria-label="${esc(n + " " + label)}"${title ? ` title="${esc(title)}"` : ""}><span>${icon(name)}<b>${esc(n)}</b></span><small>${esc(label)}</small></span>`;
+  return `<details class="project${arrivalClass(seenProjects, p.key)}" style="${projectStyle(p)}" data-project-key="${esc(p.key)}"${open ? " open" : ""}><summary aria-expanded="${esc(open)}" title="${esc((p.root || "—") + " · " + costLabel(cost))}"><span class="project-identity">${mascotHtml(p)}<h3>${esc(p.name)}${kindIcon(p.kind)}</h3></span><span class="project-counters">${counter(working, "agents actifs", "users")}${counter(review, "Vérif. Claude", "eye", reviewExplanation())}${counter(p.sessions.length, "sessions", "layers")}</span><span class="project-token-row" title="${esc(costTitle(cost))}"><span>Tokens · 7 j</span><span class="token-track"><span style="width:${esc(Math.min(100, tokens / Math.max(1, maxTokens) * 100))}%"></span></span><strong>${esc(fmtTok(tokens))}${cost.incomplete ? " *" : ""}</strong></span>${cost.incomplete ? '<span class="note">* tokens non mesurés (7 j) : total partiel</span>' : ""}${decisions ? `<span class="project-notices">${icon("person")}À toi : ${esc(decisions)} ${decisions === 1 ? "décision" : "décisions"}</span>` : ""}</summary>
+    <div class="project-detail"><p class="project-root mono">${esc(p.root || "—")}</p><p class="note" title="${esc(costTitle(cost))}">${esc(costLabel(cost))}</p>
+    ${p.sessions.length ? `<h4>Sessions Claude</h4><div class="session-list">${p.sessions.map(projectSessionHtml).join("")}</div>` : ""}
+    ${projectStateBar(p)}<div class="project-state-filters" role="group" aria-label="Filtrer les tâches par état">${PROJECT_FILTERS.map(([key,label]) => `<button class="btn" data-project-state="${esc(p.key)}" data-state-filter="${esc(key)}" data-project-control="${esc(JSON.stringify([p.key,"filter",key]))}" aria-pressed="${esc(view.filter === key)}">${key === "review" ? logo("claude",16) : ""}${esc(label)} <span>${esc(key === "all" ? p.jobs.length : p.jobs.filter((job) => projectJobGroup(job) === key).length)}</span></button>`).join("")}</div>
+    <div class="project-view-modes" role="group" aria-label="Présentation de l'activité">${[["state","Par état"],["chronology","Chronologie"]].map(([key,label]) => `<button class="btn" data-project-mode="${esc(p.key)}" data-mode="${esc(key)}" data-project-control="${esc(JSON.stringify([p.key,"mode",key]))}" aria-pressed="${esc(view.mode === key)}">${icon(key === "chronology" ? "clock" : "layers")}${esc(label)}</button>`).join("")}</div>
+    <div class="project-activity">${projectActivityHtml(p)}</div></div>
+  </details>`;
+}
+function projectCost(projectJobs) {
+  const since = Date.now() - 7 * 86400000;
+  return projectJobs.filter((j) => Date.parse(j.createdAt) >= since && Date.parse(j.createdAt) <= Date.now()).reduce((total, j) => {
+    const number = (n) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, n) : 0;
+    total.input += number(j.usage?.input_tokens); total.cache += number(j.usage?.cached_input_tokens); total.output += number(j.usage?.output_tokens); total.count++; total.incomplete ||= j.usageIncomplete === true;
+    return total;
+  }, {input:0, cache:0, output:0, count:0, incomplete:false});
+}
+function costLabel(cost) { return `Consommation 7 j : ${cost.incomplete ? "tokens ChatGPT non mesurés" : fmtTok(cost.input + cost.output) + " tokens ChatGPT"} · ${cost.count} ${cost.count === 1 ? "tâche" : "tâches"}`; }
+function costTitle(cost) { return `Entrée : ${cost.input.toLocaleString("fr-FR")} · dont cache : ${cost.cache.toLocaleString("fr-FR")} · sortie : ${cost.output.toLocaleString("fr-FR")}`; }
+function costSummary() {
+  const total = projectCost(jobs);
+  return `<div class="cost-summary" title="${esc(costTitle(total))}">${esc(costLabel(total))}</div>`;
+}
+function renderList() {
+  const focused = document.activeElement?.closest("#list [data-id], #list [data-closed-project], #list [data-session-id]");
+  const focusedId = focused?.dataset.id, focusedProject = focused?.dataset.closedProject, focusedSession = focused?.dataset.sessionId;
+  const disclosureFocus = document.activeElement?.closest("[data-project-key]")?.dataset.projectKey;
+  const inactiveFocused = document.activeElement?.id === "inactiveSummary";
+  const control = document.activeElement?.closest("#list [data-project-control]")?.dataset.projectControl;
+  const groups = projectGroups().filter((p) => (projectFilter === null || p.key === projectFilter) && (!taskFilter || p.jobs.some((j) => taskFilter === "active" ? isActive(j) : needsReview(j))));
+  const current = groups.filter((p) => p.active);
+  const inactive = groups.filter((p) => !current.includes(p));
+  const maxTokens = Math.max(1, ...projectGroups().map((p) => { const cost = projectCost(p.jobs); return cost.input + cost.output; }));
+  renderProjectFilters();
+  const changed = setHtml($("list"), (groups.length
+    ? current.map((p) => projectHtml(p, maxTokens)).join("") + (inactive.length ? `<details class="inactive-projects" id="inactiveProjects"${inactiveExpanded ? " open" : ""}><summary id="inactiveSummary">Projets inactifs (${esc(inactive.length)})</summary><div class="project-grid">${inactive.map((p) => projectHtml(p, maxTokens)).join("")}</div></details>` : "")
+    : `<div class="empty">${icon("stack")}<strong>Aucun projet</strong>Les sessions et les tâches apparaîtront ici.</div>`));
+  if (!changed) return;
+  const summary = [...$("list").querySelectorAll("[data-project-key]")].find((el) => el.dataset.projectKey === disclosureFocus)?.querySelector("summary");
+  if (focusedId !== undefined) refocus([...$("list").querySelectorAll("[data-id]")].find((el) => el.dataset.id === focusedId) || summary);
+  if (focusedProject !== undefined) refocus([...$("list").querySelectorAll("[data-closed-project]")].find((el) => el.dataset.closedProject === focusedProject) || summary);
+  if (focusedSession !== undefined) refocus([...$("list").querySelectorAll("[data-session-id]")].find((el) => el.dataset.sessionId === focusedSession) || summary);
+  if (inactiveFocused) refocus($("inactiveSummary"));
+  if (control !== undefined) refocus([...$("list").querySelectorAll("[data-project-control]")].find((el) => el.dataset.projectControl === control) || summary);
+  if (!focused && disclosureFocus && control === undefined) refocus([...$("list").querySelectorAll("[data-project-key]")].find((el) => el.dataset.projectKey === disclosureFocus)?.querySelector("summary"));
+}
+// L'événement toggle ne remonte pas : on l'écoute en phase de capture, une seule fois.
+$("list").addEventListener("toggle", (event) => {
+  const panel = event.target;
+  if (panel.isConnected === false) return;
+  if (panel?.dataset?.decisionKey !== undefined) { rememberDecision(panel); }
+  else if (panel?.dataset?.projectGroup !== undefined) {
+    projectGroupDisclosure.set(panel.dataset.projectGroup, panel.open);
+    panel.querySelector?.("summary")?.setAttribute("aria-expanded", String(panel.open));
+  }
+  else if (panel?.dataset?.projectKey !== undefined) {
+    if (panel.open === (projectDisclosure.get(panel.dataset.projectKey) === true)) return;
+    if (panel.open) expandProject(panel.dataset.projectKey); else projectDisclosure.delete(panel.dataset.projectKey);
+    renderList();
+  }
+  else if (panel?.id === "inactiveProjects") inactiveExpanded = panel.open;
+}, true);
+
+function runTier(run, previous) {
+  const ranks = { light: 0, standard: 1, heavy: 2 };
+  const increased = previous && Object.hasOwn(ranks, previous.tier) && Object.hasOwn(ranks, run.tier) && ranks[run.tier] > ranks[previous.tier];
+  return `${tierBadge(run.tier)}${increased ? `<span class="tier-rise">↑ ${esc(tierName(previous.tier))} → ${esc(tierName(run.tier))}</span>` : ""}`;
+}
+
+function renderDetail() {
+  const d = detail, el = $("detail"), focused = document.activeElement?.closest("#detail button")?.id;
+  // Pendant le chargement, le panneau reste en place (pas de saut de mise en page).
+  if (!d && !(selected && detailOpen)) { el.hidden = true; setHtml(el, ""); return; }
+  el.hidden = false;
+  el.setAttribute("data-mobile-open", String(detailOpen));
+  el.setAttribute("role", mobile() && detailOpen ? "dialog" : "region");
+  if (mobile() && detailOpen) el.setAttribute("aria-modal", "true"); else el.removeAttribute?.("aria-modal");
+  if (!d) { setHtml(el, '<button class="btn detail-back" id="backDetail">← Retour</button><p class="note">Chargement du détail…</p>'); return; }
+  // Garde ouverts les blocs repliables que l'utilisateur a dépliés.
+  const opened = new Set([...(el.querySelectorAll?.("details") || [])].filter((x) => x.open).map((x) => x.id || x.querySelector("summary")?.textContent));
+  const active = isActive(d), res = d.result || {};
+  const cmds = Array.isArray(res.commands_run) ? res.commands_run : [], qs = Array.isArray(res.open_questions) ? res.open_questions : [];
+  const changed = setHtml(el, `
+    <button class="btn detail-back" id="backDetail">← Retour</button>
+    <div class="row detail-project" style="${projectStyle(jobProject(d))};flex-wrap:wrap;gap:10px">${mascotHtml(jobProject(d))}${projectChip(jobProject(d))}</div>
+    <div class="row" style="flex-wrap:wrap;gap:10px"><h2 title="${esc(d.spec)}">${esc(d.project?.name || d.repoName)} — ${esc(d.title || d.spec)}</h2>${badge(d.state, d)}</div>
+    ${modelSettings(d)}
+    <dl class="kv"><dt>Durée</dt><dd class="nowrap" data-elapsed="${esc(d.id)}">${esc(fmtDur(elapsed(d)))}</dd>
+    <dt>Tokens ChatGPT</dt><dd>${facts(d).tokens === null ? "non mesurés" : active && !facts(d).tokens ? "comptés en fin de tour" : esc(fmtTok(facts(d).tokens))}</dd>
+    ${d.claudeSession?.name ? `<dt>Session</dt><dd>${esc(d.claudeSession.name)}</dd>` : ""}</dl>
+    ${needsReview(d) ? `<p class="note">${esc(reviewExplanation(d))}</p>${reviewWaitMessage(d) ? `<p class="review-wait">${esc(reviewWaitMessage(d))}</p>` : ""}` : ""}
+    ${isInterrupted(d) ? `<section class="incident"><h3>Ce qui s'est passé</h3><p>${esc(issueLabel(d))}</p>${d.error ? `<pre>${esc(d.error)}</pre>` : ""}
+      ${d.partial ? `<p>Travail partiel commité : ${esc(d.partial.commit)} — ${esc(d.partial.files)} fichiers, +${esc(d.partial.insertions)} / −${esc(d.partial.deletions)}</p>` : ""}
+      ${d.progressNotes?.length ? `<ul>${d.progressNotes.map((note) => `<li>${esc(note)}</li>`).join("")}</ul>` : ""}
+      ${d.state === "quota" ? '<p>Reprise : Claude relancera la tâche après le reset.</p>' : ""}</section>` : ""}
+    ${d.warning ? `<p class="note">Avertissement : ${esc(d.warning)}</p>` : ""}
+    <h3>Fichiers modifiés</h3>${d.stat ? `<pre>${esc(d.stat)}</pre>` : '<p class="note">Aucune modification de fichier suivi.</p>'}
+    ${d.untracked?.length ? `<p class="note">Nouveaux fichiers :</p><ul class="files">${d.untracked.map((file) => `<li>${esc(file)}</li>`).join("")}</ul>` : ""}
+    ${d.result || d.rawFinal ? `<h3>Réponse de Codex</h3><pre>${esc(d.result ? res.summary || "" : d.rawFinal)}</pre>
+      ${cmds.length ? `<table><thead><tr><th>Commande</th><th>Code</th></tr></thead><tbody>${cmds.map((cmd) => `<tr><td class="mono">${esc(cmd.command)}</td><td class="${cmd.exit_code === 0 ? "code-ok" : "code-bad"}">${esc(cmd.exit_code)}</td></tr>`).join("")}</tbody></table>` : ""}
+      ${qs.length ? `<p class="note">Questions ouvertes :</p><ul class="files">${qs.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : ""}` : ""}
+    ${d.runs?.length ? `<h3>Exécutions</h3><table class="runs-table"><thead><tr><th>Type</th><th>Début</th><th>Durée</th><th>Issue</th><th>Modèle</th><th>Effort</th><th>Palier</th><th>Tokens</th></tr></thead><tbody>
+    ${d.runs.map((run, i) => `<tr><td data-label="Type">${esc(run.kind === "fix" ? "Correction" : "Implémentation")}${run.resumed ? " (reprise)" : ""}</td><td data-label="Début">${esc(fmtTime(run.startedAt))}</td><td class="nowrap" data-label="Durée">${run.endedAt ? esc(fmtDur(Date.parse(run.endedAt) - Date.parse(run.startedAt))) : "…"}</td><td data-label="Issue">${esc(LABEL[run.outcome] || (run.outcome === "success" ? "Terminée" : run.outcome ? "Échec" : "En cours"))}</td><td data-label="Modèle">${esc(modelName(run.model))}</td><td data-label="Effort">${run.effort || d.effort ? effortGauge(run.effort || d.effort, true) : "—"}</td><td data-label="Palier">${runTier(run, d.runs[i - 1])}</td><td data-label="Tokens">${d.usageIncomplete ? "non mesurés" : run.usage ? esc(fmtTok(run.usage.input_tokens + run.usage.output_tokens)) : "—"}</td></tr>`).join("")}</tbody></table>` : ""}
+    <details id="technicalLog"><summary>Journal technique</summary>
+      <dl class="kv"><dt>Identifiant technique</dt><dd class="mono">${esc(d.id)}</dd><dt>Branche</dt><dd class="mono">${esc(d.branch)} ← ${esc(d.baseBranch)}</dd><dt>Worktree</dt><dd class="mono">${esc(d.worktree)}</dd><dt>Dernière mise à jour</dt><dd>${esc(fmtTime(d.updatedAt))}</dd><dt>Délai maximal</dt><dd>${esc(d.timeoutMin)} min</dd><dt>Corrections</dt><dd>${esc(d.fixCount)}/${esc(meta.maxFix)}</dd></dl>
+      ${d.events?.length ? `<ul class="events" id="events">${d.events.map((event) => `<li>${esc(event)}</li>`).join("")}</ul>` : '<p class="note">Aucun événement.</p>'}
+      ${d.specText ? `<details><summary>Spécification</summary><pre>${esc(d.specText)}</pre></details>` : ""}
+      ${d.stderrTail ? `<details><summary>Sortie d'erreur</summary><pre>${esc(d.stderrTail)}</pre></details>` : ""}
+    </details>`);
+  if (!changed) return;
+  el.querySelectorAll?.("details").forEach((x) => { if (opened.has(x.id || x.querySelector("summary")?.textContent)) x.open = true; });
+  if (focused) refocus($(focused));
+}
+$("detail").addEventListener("click", (event) => {
+  if (event.target.closest("#backDetail")) closeDetail();
+});
+function openDetail(id, origin = {kind:"card", id}) {
+  selected = id; returnTarget = origin; detailOpen = true;
+  const job = jobs.find((item) => item.id === id);
+  const group = projectGroups().find((p) => p.jobs.some((j) => j.id === id));
+  expandProject(group?.key);
+  if (group && projectFilter !== null) projectFilter = group.key;
+  if (taskFilter && !(taskFilter === "active" ? isActive(job) : needsReview(job))) taskFilter = null;
+  if (job && isClosed(job)) expandedProjects.add(group?.key);
+  if (group && !group.active) inactiveExpanded = true;
+  detail = null; renderDetail(); renderList(); renderStats(); syncDetailModal();
+  // Le focus va au détail seulement en plein écran : sur deux colonnes, il ferait défiler la page.
+  if (mobile()) refocus($("backDetail"));
+  loadDetail();
+}
+function syncDetailModal() {
+  const modal = mobile() && detailOpen;
+  document.body?.classList.toggle("detail-open", modal);
+  for (const selector of ["header", "#dashboardTabs", ".overview", ".workspace-heading", "#list", "#historyPanel", "#consumptionPanel", "#quotasPanel", "#legendPanel", "#offline"]) {
+    document.querySelectorAll(selector).forEach((el) => { el.inert = modal; });
+  }
+}
+function closeDetail() {
+  detailOpen = false; detail = null; selected = null; renderDetail(); syncDetailModal(); renderList();
+  const origin = returnTarget;
+  const selector = origin?.kind === "history" ? "#historyPanel [data-agent-id]" : origin?.kind === "agent" ? "#agents [data-agent-id]" : origin?.kind === "attention" ? "[data-attention-id]" : "#list [data-id]";
+  const target = [...document.querySelectorAll(selector)].find((el) => (["agent", "history"].includes(origin?.kind) ? el.dataset.agentId : origin?.kind === "attention" ? el.dataset.attentionId : el.dataset.id) === origin?.id);
+  refocus(target || (origin?.kind === "history" ? $("historyTab") : origin?.kind === "agent" ? $("agentsTitle") : null));
+}
+// Ne réagit qu'au passage entre une et deux colonnes, pas à chaque pixel de redimensionnement.
+let modalLayout = mobile();
+globalThis.addEventListener?.("resize", () => {
+  if (mobile() === modalLayout) return;
+  modalLayout = mobile(); syncDetailModal(); renderDetail();
+  if (modalLayout && detailOpen) refocus($("backDetail"));
+});
+globalThis.addEventListener?.("keydown", (event) => {
+  if (event.key === "Escape" && !(detailOpen && mobile())) {
+    const key = [...projectDisclosure.keys()][0];
+    if (key !== undefined) {
+      event.preventDefault(); expandProject(null); renderList();
+      refocus([...$("list").querySelectorAll("[data-project-key]")].find((el) => el.dataset.projectKey === key)?.querySelector("summary"));
+    }
+    return;
+  }
+  // Sur deux colonnes le détail fait partie de la page : Échap ne s'applique qu'au plein écran.
+  if (!detailOpen || !mobile()) return;
+  if (event.key === "Escape") { event.preventDefault(); closeDetail(); }
+  if (event.key === "Tab") {
+    const targets = [...$("detail").querySelectorAll('button:not(:disabled), summary, a[href], [tabindex="0"]')].filter((el) => el.getClientRects().length);
+    const first = targets[0], last = targets.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  }
+});
+async function loadDetail() {
+  if (!selected) { detail = null; renderDetail(); return; }
+  const id = selected, wasOpen = detailOpen;
+  try {
+    const result = await api(`/api/jobs/${encodeURIComponent(id)}`);
+    if (selected !== id || wasOpen && !detailOpen) return;
+    detail = result;
+    lastDetailAt = Date.now();
+    renderDetail();
+  } catch (e) {
+    if (selected !== id) return;
+    // Un échec passager (réseau) garde le détail déjà affiché ; sinon on referme proprement.
+    if (!detail) { if (detailOpen) closeDetail(); else renderDetail(); }
+    toast("Échec : " + e.message);
+  }
+}
+
+$("list").addEventListener("click", (e) => {
+  const state = e.target.closest("[data-project-state]");
+  if (state) {
+    if (PROJECT_FILTERS.some(([key]) => key === state.dataset.stateFilter)) projectView(state.dataset.projectState).filter = state.dataset.stateFilter;
+    renderList(); return;
+  }
+  const mode = e.target.closest("[data-project-mode]");
+  if (mode) {
+    if (["state", "chronology"].includes(mode.dataset.mode)) projectView(mode.dataset.projectMode).mode = mode.dataset.mode;
+    renderList(); return;
+  }
+  const summary = e.target.closest(".project > summary");
+  if (summary) {
+    e.preventDefault();
+    const key = summary.closest("[data-project-key]").dataset.projectKey;
+    expandProject(projectDisclosure.get(key) ? null : key);
+    renderList();
+    refocus([...$("list").querySelectorAll("[data-project-key]")].find((el) => el.dataset.projectKey === key)?.querySelector("summary"));
+    return;
+  }
+  const toggle = e.target.closest("[data-closed-project]");
+  if (toggle) {
+    const key = toggle.dataset.closedProject;
+    if (expandedProjects.has(key)) expandedProjects.delete(key); else expandedProjects.add(key);
+    renderList(); return;
+  }
+  const card = e.target.closest("[data-id]");
+  if (!card) return;
+  openDetail(card.dataset.id);
+});
+
+$("stats").addEventListener("click", (event) => {
+  if (currentTab !== "direct") selectTab("direct");
+  if (event.target.closest("#activeJobs")) { taskFilter = taskFilter === "active" ? null : "active"; projectFilter = null; renderList(); renderStats(); $("projectsTitle").scrollIntoView?.({block:"start"}); return; }
+  if (!event.target.closest("#reviewJobs")) return;
+  taskFilter = taskFilter === "review" ? null : "review";
+  const first = jobs.find((job) => needsReview(job));
+  projectFilter = first?.project?.key || null;
+  renderStats(); renderList();
+  if (first) openDetail(first.id);
+});
+
+let prevStates = "", ticking = false;
+const pageHidden = () => typeof document !== "undefined" && document.hidden === true;
+async function tick() {
+  // Pas de requêtes empilées si le serveur répond lentement, ni de travail onglet masqué.
+  if (ticking || pageHidden()) return;
+  ticking = true;
+  try {
+    const r = await api("/api/jobs");
+    jobs = Array.isArray(r.jobs) ? r.jobs.filter((j) => j && typeof j === "object") : []; meta = r;
+    checkJobAlerts(jobs);
+    $("conn").textContent = "à jour";
+    $("conn").className = "conn";
+    // Une tâche ouverte reste affichée même si elle devient close (fusionnée, abandonnée…).
+    const keepOpen = detailOpen && jobs.some((j) => j.id === selected);
+    if (!keepOpen && !visibleJobs().some((j) => j.id === selected)) {
+      selected = null;
+      if (!selected && detailOpen) { detailOpen = false; syncDetailModal(); }
+      detail = null; renderDetail();
+    }
+    renderStats(); renderList(); renderAttention(); renderAgents(); renderConsumption();
+    const sel = jobs.find((j) => j.id === selected);
+    const states = jobs.map((j) => j.id + j.state + j.updatedAt).join();
+    if (sel && (isActive(sel) || states !== prevStates || !detail || detail.id !== sel.id) && Date.now() - lastDetailAt > 2500) loadDetail();
+    prevStates = states;
+  } catch (e) {
+    $("conn").textContent = "hors ligne";
+    $("conn").className = "conn bad";
+  } finally { ticking = false; }
+}
+function updateClocks() {
+  const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  document.querySelectorAll("[data-elapsed]").forEach((el) => {
+    const j = jobs.find((x) => x.id === el.dataset.elapsed);
+    if (j) setText(el, fmtDur(elapsed(j)));
+  });
+  document.querySelectorAll("[data-clock]").forEach((el) => {
+    const job = jobs.find((j) => j.id === el.dataset.clock);
+    if (job) setText(el, fmtClock(elapsed(job)));
+  });
+  document.querySelectorAll("[data-reset-at]").forEach((el) => setText(el, countdown(Number(el.dataset.resetAt))));
+  document.querySelectorAll("[data-reset-date]").forEach((el) => setText(el, resetDate(Number(el.dataset.resetDate))));
+  document.querySelectorAll("[data-observed-at]").forEach((el) => setText(el, observedLabel(el.dataset.observedAt)));
+  document.querySelectorAll("[data-project-activity]").forEach((el) => setText(el, Number(el.dataset.projectActivity) ? dataAge(Number(el.dataset.projectActivity)) : "inconnue"));
+  document.querySelectorAll("[data-decision-since]").forEach((el) => setText(el, waitingSince(el.dataset.decisionSince)));
+}
+setInterval(tick, 2000);
+setInterval(() => { if (!pageHidden()) loadOverview(); }, 10000);
+setInterval(() => { if (!pageHidden()) { renderAttention(); updateClocks(); } }, 1000);
+// Retour sur l'onglet : données fraîches tout de suite plutôt qu'au prochain intervalle.
+globalThis.document?.addEventListener?.("visibilitychange", () => { if (!pageHidden()) { tick(); loadOverview(); } });
+renderQuotas(); renderList(); renderAgents(); renderConsumption(); renderLegend();
+tick(); loadOverview();
+</script>
+</body>
+</html>

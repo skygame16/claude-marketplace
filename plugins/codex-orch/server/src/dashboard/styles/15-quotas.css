@@ -1,0 +1,44 @@
+/* 15-quotas: component geometry; shared recipes in 05-components.css. */
+.quota-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--space-16); }
+.quota-card { min-width: 0; overflow-wrap: anywhere; }
+.quota-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }
+.quota-heading h2 { font-size: var(--text-card); margin: 0; letter-spacing: -.02em; font-family: var(--font-display); font-weight: 600; }
+.provider-logo { display: inline-block; flex-shrink: 0; vertical-align: middle; color: var(--text); }
+.quota-heading .btn { margin-left: auto; }
+.quota-window { margin-top: var(--space-24); padding-top: var(--space-16); border-top: var(--hairline); display: grid; align-items: center; grid-template-columns: auto minmax(24px,1fr) auto; gap: var(--space-8); }
+.quota-value { color: var(--text); font-weight: 650; line-height: 1.2; letter-spacing: -.025em; text-align: right; font-size: var(--text-body); white-space: nowrap; font-family: var(--mono); }
+.quota-value small { display: block; font-size: var(--text-label); color: var(--muted); font-weight: 400; }
+.quota-state { grid-column: 3; font-size: var(--text-small); color: var(--quota-low); text-align: right; white-space: nowrap; }
+.quota-state.mid { color: var(--quota-mid); }
+.quota-state.high { color: var(--quota-high); }
+.quota-track { height: 6px; border-radius: var(--radius-pill); background: var(--neutral-soft); }
+.quota-fill {
+  --quota-color: var(--quota-low); --quota-end: var(--cyan);
+  height: 100%; width: 100%; border-radius: inherit; transform-origin: left;
+  background: var(--quota-color) linear-gradient(90deg, var(--quota-color), var(--quota-end));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--quota-color) 30%, transparent);
+}
+.quota-fill.mid { --quota-color: var(--quota-mid); --quota-end: var(--quota-mid); }
+.quota-fill.high { --quota-color: var(--quota-high); --quota-end: var(--quota-high); }
+.quota-window > .note { margin: 0; }
+.quota-missing { grid-column: 2 / -1; }
+.quota-trend { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4) var(--space-12); min-width: 0; grid-column: 1 / -1; width: 100%; }
+.sparkline { flex-shrink: 0; color: var(--quota-low); display: block; width: 100%; height: 28px; }
+.sparkline.mid { color: var(--quota-mid); }
+.sparkline.high { color: var(--quota-high); }
+.sparkline { overflow: visible; touch-action: pan-y; cursor: crosshair; }
+.sparkline-marker, .sparkline-dot { display: none; stroke: currentColor; }
+.sparkline-marker { stroke-width: .45; }
+.sparkline-dot { fill: currentColor; }
+.sparkline.active .sparkline-marker, .sparkline.active .sparkline-dot { display: block; }
+.quota-tooltip { position: absolute; z-index: 2; margin-top: -32px; padding: var(--space-4) var(--space-8); border: var(--hairline); border-radius: var(--radius-control); background: var(--opaque); color: var(--text); font-size: var(--text-small); white-space: nowrap; pointer-events: none; }
+.quota-tooltip[hidden] { display: none; }
+.quota-trend-label { color: var(--muted); font-size: var(--text-label); }
+.quota-forecast { font-size: var(--text-small); color: var(--muted); overflow-wrap: anywhere; }
+.quota-forecast.warn { color: var(--warn); }
+.project-cost { font-size: var(--text-small); color: var(--muted); margin-top: var(--space-4); display: block; }
+.cost-summary { min-width: 0; border-top: var(--hairline); padding-top: var(--space-12); overflow-wrap: anywhere; grid-column: 1 / -1; }
+.overview-error { color: var(--err); font-size: var(--text-small); margin-top: var(--space-8); }
+.overview-error:empty { display: none; }
+.quota-reset { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.quota-heading .note { margin-top: 0; }

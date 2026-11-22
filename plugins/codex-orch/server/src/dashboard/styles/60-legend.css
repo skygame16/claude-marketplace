@@ -1,0 +1,14 @@
+/* 60-legend: component geometry; shared recipes in 05-components.css. */
+.legend-grid { display: grid; gap: var(--space-16); grid-template-columns: minmax(0,1fr) minmax(0,2fr); align-items: start; }
+.legend-card .row { gap: var(--space-12); flex-wrap: wrap; margin-bottom: var(--space-12); }
+.legend-card .row > .icon { width: 24px; height: 24px; }
+.legend-card p { margin: var(--space-4) 0 0; color: var(--muted); font-size: var(--text-small); }
+.legend-card strong { color: var(--text); }
+.legend-notes { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-16); margin-top: var(--space-24); }
+.legend-note p { font-size: var(--text-small); color: var(--muted); margin: var(--space-8) 0; }
+.legend-note .effort { margin: var(--space-4); }
+.legend-note .quota-state { text-align: left; white-space: normal; }
+.legend-column { min-width: 0; }
+.legend-column > h3 { margin: 0 0 var(--space-12); font-size: var(--text-card); font-family: var(--font-display); font-weight: 600; }
+.managed-legend { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-16); }
+.legend-column[data-actor="user"] .legend-card { border-color: var(--warn); }
