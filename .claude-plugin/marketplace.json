@@ -1,0 +1,22 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "skygame16-marketplace",
+  "owner": {
+    "name": "skygame16"
+  },
+  "metadata": {
+    "description": "Marketplace personnelle de plugins Claude de skygame16",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "exemple",
+      "source": "./plugins/exemple",
+      "description": "Plugin exemple avec un skill de démonstration",
+      "version": "0.1.0",
+      "author": {
+        "name": "skygame16"
+      }
+    }
+  ]
+}

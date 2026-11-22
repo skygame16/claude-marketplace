@@ -1,0 +1,8 @@
+{
+  "name": "exemple",
+  "description": "Plugin exemple avec un skill de démonstration",
+  "version": "0.1.0",
+  "author": {
+    "name": "skygame16"
+  }
+}
