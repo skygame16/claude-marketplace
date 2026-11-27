@@ -99,9 +99,9 @@ export function toolMerge(cfg: Config, a: { job_id: string }): string {
   return budget(cfg, r.ok ? r.message : `Fusion refusée : ${r.message}`);
 }
 
-export async function toolDiscard(cfg: Config, a: { job_id: string; reason?: string }): Promise<string> {
-  const job = await jobs.discardJob(cfg, a.job_id, a.reason);
-  return budget(cfg, `Job ${job.id} ${job.state === "merged" ? "marqué fusionné" : "abandonné"} (${job.closeReason}) : worktree et branche ${job.branch} supprimés.`);
+export async function toolDiscard(cfg: Config, a: { job_id: string; reason?: string; integrated?: boolean; pr_url?: string }): Promise<string> {
+  const job = await jobs.discardJob(cfg, a.job_id, a.reason, { integrated: a.integrated, prUrl: a.pr_url });
+  return budget(cfg, `Job ${job.id} ${job.state === "merged" ? "marqué fusionné" : "abandonné"} (${job.closeReason}${job.prUrl ? `, ${job.prUrl}` : ""}) : worktree et branche ${job.branch} supprimés.`);
 }
 
 export async function toolDashboard(cfg: Config, a: { open?: boolean }): Promise<string> {

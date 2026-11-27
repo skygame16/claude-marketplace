@@ -548,7 +548,8 @@ function updateJob(dir, mutate) {
 import path5 from "node:path";
 
 // src/worktree.ts
-import { spawnSync as spawnSync2 } from "node:child_process";
+import { execFile, spawnSync as spawnSync2 } from "node:child_process";
+import { promisify } from "node:util";
 var ORCH_DIR = ".codex-orch";
 var IDENT_NAME = "codex-orch";
 var IDENT_EMAIL = "codex-orch@localhost";
@@ -585,6 +586,7 @@ function partialWork(root, base, head) {
     deletions: Number(/(\d+) deletions?\(-\)/.exec(stat)?.[1] ?? 0)
   };
 }
+var execFileAsync = promisify(execFile);
 
 // src/summarize.ts
 function one(s, n) {

@@ -121,6 +121,8 @@ export interface Job {
   warning?: string;
   /** Pourquoi la tâche a été close sans codex_merge (abandon, ou intégration faite par Claude). */
   closeReason?: string;
+  /** Lien de la PR qui a livré le travail (clôture codex_discard avec integrated). */
+  prUrl?: string;
 }
 
 export interface Task {

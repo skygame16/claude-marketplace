@@ -1667,11 +1667,14 @@ function quotaCard(limits, provider, codex) {
   const emptyClaude = claudeStatus === "no-credentials" ? "Connexion Claude absente : lancez `claude auth login` dans un terminal"
     : claudeStatus === "expired" ? "Connexion Claude expirée : relancez `claude auth login`"
     : "Relevé Claude indisponible : lancez claude auth login sur ce PC, puis rechargez.";
+  const loginEnd = overview?.claudeUsageStatus?.loginExpiresAt;
+  const loginSoon = !codex && loginEnd && loginEnd - Date.now() < 3 * 86_400_000;
   const source = limits?.source === "claude-statusline" ? "status line" : "relevé direct";
   return `<section class="quota-card" aria-label="${esc(provider)}">
     <div class="quota-heading">${logo(codex ? "chatgpt" : "claude")}<h2>${esc(provider)}</h2><span class="note">${esc(limits?.planType || "—")}</span><span class="note" title="${esc(source)}" data-observed-at="${esc(limits?.observedAt || "")}">${esc(observedLabel(limits?.observedAt))}</span>${refresh ? `<button class="btn refresh-quota" id="refreshCodex" aria-label="${refreshingCodex ? "Rafraîchissement en cours" : "Rafraîchir les quotas ChatGPT"}"${refreshingCodex ? " disabled" : ""}>${icon("refresh")}</button>` : ""}</div>
     ${quotaWindow(limits?.primary, "5 heures", provider, history["5h"], predictions["5h"], "5h")}${quotaWindow(limits?.secondary, "7 jours", provider, history["7d"], predictions["7d"], "7d")}
     ${!limits ? `<div class="note">${esc(codex ? "Pas encore de données ChatGPT" : emptyClaude)}</div>` : ""}
+    ${loginSoon ? `<div class="note" role="status">${esc(loginEnd > Date.now() ? `Connexion Claude à renouveler avant le ${fmtDateTime(loginEnd)}` : "Connexion Claude terminée")} : lancez claude auth login dans un terminal</div>` : ""}
     ${!codex && overview?.claudeUsageStatus && claudeStatus !== "ok" && !(claudeStatus === "throttled" && limits?.observedAt && Date.now() - Date.parse(limits.observedAt) < 30 * 60_000) ? `<div class="note">${esc(overview.claudeUsageStatus.message || emptyClaude)}</div>` : ""}
   </section>`;
 }
@@ -2368,7 +2371,9 @@ registerView({id:"projects", tab:"direct", render:renderList, deps:["jobs", "ove
   "data-decision-since":(el) => waitingSince(el.dataset.decisionSince),
 }});
 
-const cancellingDetails = new Set();
+const pendingDetailActions = new Set();
+const closableDetailStates = new Set(["done", "failed", "timeout", "quota", "cancelled"]);
+const defaultCloseReason = "Marquée fusionnée depuis le tableau de bord";
 let detailDisclosureJob = null;
 function detailActorHtml(job) {
   const f = facts(job), id = job.claudeSession?.id || job.claudeSession?.sessionId;
@@ -2415,11 +2420,14 @@ function renderDetail() {
   const opened = new Set(detailDisclosureJob === d.id ? [...(el.querySelectorAll?.("details") || [])].filter((x) => x.open).map((x) => x.id || x.querySelector("summary")?.textContent) : []);
   detailDisclosureJob = d.id;
   const active = isActive(d), res = d.result || {};
+  const pending = pendingDetailActions.has(d.id);
   const cmds = Array.isArray(res.commands_run) ? res.commands_run : [], qs = Array.isArray(res.open_questions) ? res.open_questions : [];
   const changed = setHtml(el, `
     <div class="detail-toolbar"><button class="btn detail-back" id="backDetail">${icon("arrow-left")} Retour</button><button class="btn btn--icon" id="closeDetail" aria-label="Fermer le détail">${icon("close")}</button></div>
     <div class="detail-heading"><div class="detail-project" style="${projectStyle(jobProject(d))}">${mascotHtml(jobProject(d))}${projectChip(jobProject(d))}</div>
-    <h2 title="${esc(d.spec)}">${esc(d.title || d.spec)}</h2><div class="detail-actions">${taskStatusBadge(d)}${active ? `<button class="btn danger" id="cancelDetail"${cancellingDetails.has(d.id) ? " disabled" : ""}>${icon("stop")}${cancellingDetails.has(d.id) ? "Annulation…" : "Annuler"}</button>` : ""}</div></div>
+    <h2 title="${esc(d.spec)}">${esc(d.title || d.spec)}</h2><div class="detail-actions">${taskStatusBadge(d)}
+    ${active ? `<button class="btn danger" id="cancelDetail"${pending ? " disabled" : ""}>${icon("stop")}${pending ? "Annulation…" : "Annuler"}</button>` : ""}
+    ${closableDetailStates.has(d.state) ? `<button class="btn" id="mergeDetail"${pending ? " disabled" : ""}>${icon("check")}${esc(pending ? "Clôture…" : "Marquer fusionné")}</button>` : ""}</div></div>
     ${detailActorHtml(d)}
     ${detailImagesHtml(d)}
     <section class="detail-metrics" aria-labelledby="detailMetricsTitle"><h3 id="detailMetricsTitle">Exécution</h3>${modelSettings(d)}
@@ -2434,7 +2442,7 @@ function renderDetail() {
       ${d.partial ? `<p>Travail partiel commité : ${esc(d.partial.commit)} — ${esc(d.partial.files)} fichiers, +${esc(d.partial.insertions)} / −${esc(d.partial.deletions)}</p>` : ""}
       ${d.progressNotes?.length ? `<ul>${d.progressNotes.map((note) => `<li>${esc(note)}</li>`).join("")}</ul>` : ""}
       ${d.state === "quota" ? '<p>Reprise : Claude relancera la tâche après le reset.</p>' : ""}</section>` : ""}
-    ${d.closeReason ? `<p class="note close-reason">${icon(d.state === "merged" ? "check" : "ban")}${esc(d.state === "merged" ? "Clôture" : "Raison de l'abandon")} : ${esc(d.closeReason)}</p>` : ""}
+    ${d.closeReason ? `<p class="note close-reason">${icon(d.state === "merged" ? "check" : "ban")}${esc(d.state === "merged" ? "Clôture" : "Raison de l'abandon")} : ${esc(d.closeReason)}${/^https?:\/\//i.test(d.prUrl || "") ? ` · <a href="${esc(d.prUrl)}" target="_blank" rel="noopener noreferrer">Voir la PR</a>` : ""}</p>` : ""}
     ${d.warning ? `<p class="note">Avertissement : ${esc(d.warning)}</p>` : ""}
     <section class="detail-result"><h3>Résumé de Codex</h3>${d.result || d.rawFinal || d.summary ? `<p class="detail-summary">${esc(d.result ? res.summary || "Aucun résumé fourni." : d.summary || d.rawFinal)}</p>` : '<p>Aucun résumé disponible pour le moment.</p>'}
     ${qs.length ? `<h4>Questions ouvertes</h4><ul class="files">${qs.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : ""}</section>
@@ -2455,18 +2463,31 @@ function renderDetail() {
 }
 $("detail").addEventListener("click", async (event) => {
   if (event.target.closest("#backDetail, #closeDetail")) { closeDetail(); return; }
-  if (!event.target.closest("#cancelDetail") || !detail || !isActive(detail) || cancellingDetails.has(detail.id)) return;
+  if (!detail || pendingDetailActions.has(detail.id)) return;
+  const closing = event.target.closest("#mergeDetail") && closableDetailStates.has(detail.state);
+  const cancelling = event.target.closest("#cancelDetail") && isActive(detail);
+  if (!closing && !cancelling) return;
   const id = detail.id;
-  const restoreFocus = document.activeElement?.id === "cancelDetail";
-  cancellingDetails.add(id); renderDetail();
+  const buttonId = closing ? "mergeDetail" : "cancelDetail";
+  const restoreFocus = document.activeElement?.id === buttonId;
+  const options = {method:"POST"};
+  if (closing) {
+    const reason = prompt("Raison de la clôture", defaultCloseReason);
+    if (reason === null) return;
+    const prUrl = prompt("Lien de PR (facultatif)", "");
+    if (prUrl === null) return;
+    options.headers = {"content-type":"application/json"};
+    options.body = JSON.stringify({reason, prUrl});
+  }
+  pendingDetailActions.add(id); renderDetail();
   try {
-    await api(`/api/jobs/${encodeURIComponent(id)}/cancel`, {method:"POST"});
+    await api(`/api/jobs/${encodeURIComponent(id)}/${closing ? "close" : "cancel"}`, options);
     await tick();
     if (selected === id) await loadDetail();
-  } catch (error) { toast("Échec de l’annulation : " + error.message); }
+  } catch (error) { toast((closing ? "Échec de la clôture : " : "Échec de l’annulation : ") + error.message); }
   finally {
-    cancellingDetails.delete(id); renderDetail();
-    if (restoreFocus && selected === id && detailOpen && document.activeElement === document.body) refocus($("cancelDetail") || (mobile() ? $("backDetail") : $("closeDetail")));
+    pendingDetailActions.delete(id); renderDetail();
+    if (restoreFocus && selected === id && detailOpen && document.activeElement === document.body) refocus($(buttonId) || (mobile() ? $("backDetail") : $("closeDetail")));
   }
 });
 function syncDetailModal() { navigationModal(); }

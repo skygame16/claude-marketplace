@@ -174,7 +174,7 @@ Sécurité côté serveur : il n'écoute que sur `127.0.0.1` ; une requête arri
 | `codex_fix(job_id, failure_report_path, tier?)` | `codex exec resume <session>` dans le même worktree, avec uniquement le rapport comme prompt. Remonte d'un palier à chaque correction, sauf `tier` explicite. Si la reprise échoue ou si le modèle change, nouvel exec avec le spec et le rapport. |
 | `codex_fix(job_id)` sans rapport | Reprise d'une tâche interrompue (`quota`, `timeout`, `cancelled`) : Codex repart de son travail déjà commité sur la branche, sans compter comme correction ni monter de palier. Refusé tant que l'heure de reset du quota n'est pas passée ; le worktree est recréé sur la branche s'il a disparu. |
 | `codex_cancel(job_id)` | SIGINT, puis SIGKILL au bout de 10 s. Sous Windows : `taskkill /T`, puis `/F`. |
-| `codex_merge(job_id)` / `codex_discard(job_id)` | Fusion locale (squash ou `--no-ff`) ou abandon. Supprime ensuite le worktree et la branche. **Jamais de push.** |
+| `codex_merge(job_id)` / `codex_discard(job_id)` | Fusion locale (squash ou `--no-ff`) ou clôture sans fusion (`integrated: true` et `pr_url` pour un travail livré par PR). Supprime ensuite le worktree et la branche. **Jamais de push.** |
 | `codex_wait(job_ids?, timeout_sec?, all?)` | Attend la fin du premier job (ou de tous) en lisant `job.json`. 540 s par défaut, 1 800 s au maximum. Marque `failed` un job dont le worker est mort. |
 | `codex_dashboard(open?)` | Lance (ou réutilise) le tableau de bord local et renvoie son URL. |
 | `codex_install_rules(user_confirmed)` | Copie `rules/codex-orch.rules` dans `~/.codex/rules/` après validation par `codex execpolicy check`. |

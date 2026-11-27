@@ -11,7 +11,8 @@ import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import type { Config } from "./config.ts";
 import { resolveCodex } from "./codex-runner.ts";
-import { ACTIVE, cancelJob, loadJob } from "./jobs.ts";
+import { ACTIVE, cancelJob, discardJob, loadJob } from "./jobs.ts";
+import { worktreeClean } from "./worktree.ts";
 import { settleIntegratedJobs } from "./job-lifecycle.ts";
 import { pruneClosedJobs } from "./job-store.ts";
 import { authorize, PAGE_CSP, SECURITY_HEADERS } from "./access.ts";
@@ -126,8 +127,8 @@ export function createDashboardServer(cfg: Config, opts: ServerOptions): http.Se
     catch (error) { process.stderr.write(`[codex-orch dashboard] ${(error as Error).message}\n`); }
   };
   const settle = () => {
-    try { settleIntegratedJobs(cfg); }
-    catch (error) { process.stderr.write(`[codex-orch dashboard] ${(error as Error).message}\n`); }
+    // Asynchrone : la suppression des worktrees ne bloque plus les requêtes du tableau de bord.
+    settleIntegratedJobs(cfg).catch((error) => process.stderr.write(`[codex-orch dashboard] ${(error as Error).message}\n`));
   };
   const settleTimer = setInterval(settle, 2 * 60_000);
   settleTimer.unref();
@@ -232,16 +233,47 @@ export function createDashboardServer(cfg: Config, opts: ServerOptions): http.Se
         catch (error) { return send(res, 400, { error: (error as Error).message.slice(0, 120) }); }
         return send(res, 200, { ok: true });
       }
-      const m = /^\/api\/jobs\/([A-Za-z0-9-]+)(\/cancel)?$/.exec(url.pathname);
+      const m = /^\/api\/jobs\/([A-Za-z0-9-]+)(?:\/(cancel|close))?$/.exec(url.pathname);
       if (m && req.method === "GET" && !m[2]) {
         const sessions = await listClaudeSessions(cfg.home);
         return send(res, 200, jobDetailView(cfg, m[1], sessions));
       }
-      if (m && req.method === "POST" && m[2]) {
+      if (m && req.method === "POST" && m[2] === "cancel") {
         const before = loadJob(cfg, m[1]);
         if (!ACTIVE.includes(before.state)) return send(res, 409, { error: `Le job n'est pas actif (${before.state}).` });
         const j = cancelJob(cfg, m[1]);
         return send(res, 200, { ok: true, message: `Annulation demandée : ${statusLine(j)}` });
+      }
+      if (m && req.method === "POST" && m[2] === "close") {
+        let body: { reason?: unknown; prUrl?: unknown };
+        try { body = JSON.parse(await readBody(req, 4096)); }
+        catch { return send(res, 400, { error: "Corps JSON invalide." }); }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return send(res, 400, { error: "Objet JSON attendu." });
+        }
+        const { reason, prUrl } = body;
+        if (reason !== undefined && (typeof reason !== "string" || reason.length > 300)) {
+          return send(res, 400, { error: "La raison doit être un texte de 300 caractères au plus." });
+        }
+        if (prUrl !== undefined && typeof prUrl !== "string") {
+          return send(res, 400, { error: "pr_url invalide." });
+        }
+        const job = loadJob(cfg, m[1]);
+        if (!["done", "failed", "timeout", "quota", "cancelled"].includes(job.state)) {
+          return send(res, 409, { error: `Clôture impossible dans cet état (${job.state}).` });
+        }
+        if (!worktreeClean(job.worktree)) {
+          return send(res, 409, { error: "Modifications non commitées dans le worktree : clôture refusée." });
+        }
+        try {
+          await discardJob(cfg, m[1], reason?.trim() || "Marquée fusionnée depuis le tableau de bord", { integrated: true, prUrl: prUrl || undefined });
+        } catch (error) {
+          if (error instanceof Error && error.message.startsWith("pr_url invalide")) {
+            return send(res, 400, { error: error.message });
+          }
+          throw error;
+        }
+        return send(res, 200, { ok: true, state: "merged" });
       }
       return send(res, 404, { error: "Introuvable" });
     } catch (e) {

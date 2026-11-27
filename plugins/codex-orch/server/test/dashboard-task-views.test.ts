@@ -91,6 +91,10 @@ test("détail : métriques, résumé échappé, fichiers conservés après fusio
   assert.ok(html.indexOf("npm test") > html.indexOf('<details id="technicalLog">'));
   c.run("detail.usageIncomplete=true; renderDetail()");
   assert.match(c.get("detail").innerHTML,/<dt>Dont cache<\/dt><dd>Non mesurés<\/dd>/);
+  c.run('detail.closeReason="Livrée par la PR #80"; detail.prUrl="https://github.com/o/r/pull/80?a=1&b=<x>"; renderDetail()');
+  assert.match(c.get("detail").innerHTML,/Clôture : Livrée par la PR #80 · <a href="https:\/\/github\.com\/o\/r\/pull\/80\?a=1&amp;b=&lt;x&gt;" target="_blank" rel="noopener noreferrer">Voir la PR<\/a>/);
+  c.run('detail.prUrl="javascript:alert(1)"; renderDetail()');
+  assert.doesNotMatch(c.get("detail").innerHTML,/Voir la PR/);
 });
 
 test("détail : annulation unique en cours, erreur visible et nouvelle tentative possible", async () => {
@@ -117,4 +121,74 @@ test("détail : annulation unique en cours, erreur visible et nouvelle tentative
   await pending;
   assert.match(messages[0],/Connexion perdue/);
   assert.doesNotMatch(c.get("detail").innerHTML,/id="cancelDetail" disabled/);
+});
+
+test("détail : Marquer fusionné apparaît uniquement dans les états clôturables", () => {
+  const c = client();
+  for (const state of ["done", "failed", "timeout", "quota", "cancelled", "running", "merged"]) {
+    c.context.fixture = job("task", state);
+    c.run("detail=fixture; renderDetail()");
+    const button = /id="mergeDetail"[^>]*>.*Marquer fusionné/;
+    const html = c.get("detail").innerHTML;
+    if (state === "running" || state === "merged") assert.doesNotMatch(html, button, state);
+    else assert.match(html, button, state);
+  }
+});
+
+test("détail : clôture unique avec raison et PR, puis rafraîchissement", async () => {
+  const c = client();
+  c.context.fixture = job("task", "done");
+  const requests: {url: string; method?: string; body?: string}[] = [];
+  const prompts: string[] = [];
+  const prUrl = "https://github.com/o/r/pull/80";
+  c.context.prompt = (message: string, value: string) => {
+    prompts.push(message);
+    if (prompts.length === 1) {
+      assert.equal(value, "Marquée fusionnée depuis le tableau de bord");
+      return "Livrée par la PR #80";
+    }
+    return prUrl;
+  };
+  let finishRequest: () => void = () => {};
+  c.context.api = (url: string, options?: {method: string; body: string}) => {
+    requests.push({url, method: options?.method, body: options?.body});
+    if (!options) return Promise.resolve(job("task", "merged"));
+    return new Promise<void>((resolve) => { finishRequest = resolve; });
+  };
+  let ticks = 0;
+  c.context.tick = async () => { ticks++; };
+  c.run('detail=fixture; selected="task"; detailOpen=true; renderDetail()');
+  const click = c.get("detail").listeners.click;
+  const event = {target:{closest:(selector: string) => selector === "#mergeDetail"}};
+  const pending = click(event);
+  assert.match(c.get("detail").innerHTML,/id="mergeDetail" disabled/);
+  await click(event);
+  assert.equal(prompts.length, 2);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "/api/jobs/task/close");
+  assert.equal(requests[0].method, "POST");
+  assert.deepEqual(JSON.parse(requests[0].body!), {reason:"Livrée par la PR #80", prUrl});
+  finishRequest();
+  await pending;
+  assert.equal(ticks, 1);
+  assert.equal(requests[1].url, "/api/jobs/task");
+  assert.doesNotMatch(c.get("detail").innerHTML,/id="mergeDetail"/);
+});
+
+test("détail : annuler l'une des invitations de clôture n'envoie rien", async () => {
+  const c = client();
+  c.context.fixture = job("task", "done");
+  let requests = 0;
+  c.context.api = () => { requests++; };
+  c.run("detail=fixture; renderDetail()");
+  const click = c.get("detail").listeners.click;
+  const event = {target:{closest:(selector: string) => selector === "#mergeDetail"}};
+  for (const answers of [[null], ["Livrée", null]]) {
+    let promptCalls = 0;
+    c.context.prompt = () => answers[promptCalls++];
+    await click(event);
+    assert.equal(promptCalls, answers.length);
+  }
+  assert.equal(requests, 0);
+  assert.doesNotMatch(c.get("detail").innerHTML,/id="mergeDetail" disabled/);
 });

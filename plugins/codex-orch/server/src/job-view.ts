@@ -146,6 +146,7 @@ function jobView(cfg: Config, j: Job, sessions: ClaudeSession[], identities: Map
     resetAtLocal: j.resetAtLocal,
     warning: j.warning,
     ...(typeof j.closeReason === "string" ? { closeReason: j.closeReason.slice(0, 300) } : {}),
+    ...(typeof j.prUrl === "string" && /^https?:\/\//i.test(j.prUrl) ? { prUrl: j.prUrl.slice(0, 500) } : {}),
     workerAlive: isAlive(j.workerPid),
     resultStatus: typeof res?.status === "string" ? res.status : undefined,
     summary: typeof res?.summary === "string" ? res.summary : undefined,

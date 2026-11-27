@@ -1,8 +1,9 @@
 // Gestion des git worktrees : création, commit, diff, fusion, nettoyage.
 // Codex ne touche jamais à la branche de l'utilisateur ; rien n'est poussé.
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
 
 export const ORCH_DIR = ".codex-orch";
 const IDENT_NAME = "codex-orch";
@@ -256,6 +257,34 @@ export function removeWorktree(root: string, wt: string, branch: string): void {
       git(root, ["worktree", "prune"], true);
     } finally {
       git(root, ["branch", "-D", branch], true);
+    }
+  }
+}
+
+const execFileAsync = promisify(execFile);
+
+export async function removeWorktreeAsync(root: string, wt: string, branch: string): Promise<void> {
+  const runGit = async (args: string[]): Promise<void> => {
+    try {
+      await execFileAsync("git", args, { cwd: root, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    } catch (e) {
+      const error = e as { code?: string | number; signal?: NodeJS.Signals };
+      // Un code de retour ou un signal est toléré, comme pour git(..., true).
+      if (typeof error.code !== "number" && !error.signal) throw error;
+    }
+  };
+  try {
+    if (fs.existsSync(wt)) {
+      await runGit(["worktree", "remove", "--force", wt]);
+      if (fs.existsSync(wt)) {
+        await fs.promises.rm(wt, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      }
+    }
+  } finally {
+    try {
+      await runGit(["worktree", "prune"]);
+    } finally {
+      await runGit(["branch", "-D", branch]);
     }
   }
 }

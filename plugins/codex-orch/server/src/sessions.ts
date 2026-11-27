@@ -208,5 +208,16 @@ export async function sessionForPid(home: string, pid: number, opts: { bin?: str
   return (await listClaudeSessions(home, opts)).find((s) => s.pid === pid);
 }
 
+/**
+ * Vrai si la session renouvelle elle-même ~/.claude/.credentials.json. L'app de bureau gère sa propre
+ * connexion sans toucher à ce fichier. Origine inconnue : vrai, pour ne jamais invalider le jeton d'un terminal.
+ */
+export function renewsCredentials(session: Pick<ClaudeSession, "pid" | "sessionId">): boolean {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".claude", "sessions", `${session.pid}.json`), "utf8"));
+    return data?.sessionId !== session.sessionId || data.entrypoint !== "claude-desktop";
+  } catch { return true; }
+}
+
 /** Discussion ouverte sans dossier : l'app Claude lui crée un espace temporaire « scratch ». */
 export const isScratchSession = (session: { cwd: string }): boolean => /[\\/]scratch-workspaces[\\/]/i.test(session.cwd);

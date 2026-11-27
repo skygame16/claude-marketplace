@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../src/config.ts";
 import { createDashboardServer, pluginVersion, readState, TOKEN_HEADER } from "../src/dashboard.ts";
-import { serviceTask, syncRuntime, TASK_NAME } from "../src/runtime.ts";
+import { serviceTask, syncRuntime, TASK_NAME, WATCH_TASK_NAME } from "../src/runtime.ts";
 import { toolDashboardService } from "../src/tools.ts";
 import { tempDir } from "./tmp.ts";
 
@@ -121,23 +121,25 @@ test("service Windows : arguments du planificateur injecté, statut et suppressi
   await syncRuntime(s.cfg, { sourceFile: s.sourceFile });
   fs.writeFileSync(path.join(s.cfg.home, "dashboard-config.json"), JSON.stringify({ port: 9999, hosts: ["orch.example.fr"] }));
   const calls: { command: string; args: string[] }[] = [];
-  let exists = false;
+  const tasks = new Set<string>();
   const opts = { platform: "win32" as const, startupDir: tempDir("codex-orch-startup-"), nodePath: "C:\\Program Files\\nodejs\\node.exe", execute: async (command: string, args: string[]) => {
     calls.push({ command, args });
-    if (args[0] === "/create") exists = true;
-    if (args[0] === "/delete") exists = false;
-    if (args[0] === "/query" && !exists) throw new Error("absent");
+    if (args[0] === "/create") tasks.add(args[2]);
+    if (args[0] === "/delete") tasks.delete(args[2]);
+    if (args[0] === "/query" && !tasks.has(args[2])) throw new Error("absent");
     return { stdout: "ok" };
   } };
   const installed = await serviceTask("install", s.cfg, opts);
   assert.deepEqual(calls[0], { command: "schtasks", args: ["/create", "/tn", TASK_NAME, "/sc", "onlogon", "/rl", "limited", "/f", "/tr", `conhost.exe --headless "${opts.nodePath}" "${path.join(s.runtime, "dashboard.js")}" --service`] });
   assert.deepEqual(calls[1].args, ["/run", "/tn", TASK_NAME]);
-  assert.deepEqual(installed, { taskPresent: true, startupShortcut: false, healthy: false, version: "1.2.0", port: 9999, hosts: ["orch.example.fr"] });
+  assert.deepEqual(calls[2].args.slice(0, 7), ["/create", "/tn", WATCH_TASK_NAME, "/sc", "minute", "/mo", "5"]);
+  assert.deepEqual(installed, { taskPresent: true, watchTask: true, startupShortcut: false, healthy: false, version: "1.2.0", port: 9999, hosts: ["orch.example.fr"] });
   assert.equal((await serviceTask("status", s.cfg, opts)).taskPresent, true);
   let stopped = false;
   fs.writeFileSync(path.join(s.cfg.home, "dashboard.json"), JSON.stringify({ pid: 1, port: 9999, token: "test" }));
   assert.equal((await serviceTask("uninstall", s.cfg, { ...opts, stop: async () => { stopped = true; } })).taskPresent, false);
   assert.equal(stopped, true);
+  assert.equal(tasks.size, 0);
   assert.ok(calls.some((c) => JSON.stringify(c.args) === JSON.stringify(["/delete", "/tn", TASK_NAME, "/f"])));
 });
 
@@ -160,6 +162,7 @@ test("service Windows : tâche refusée (droits admin) → raccourci du dossier 
   assert.equal(shortcuts[0].args, `--headless "C:\\node\\node.exe" "${path.join(s.runtime, "dashboard.js")}" --service`);
   assert.equal(launched, 1);
   assert.equal(installed.taskPresent, false);
+  assert.equal(installed.watchTask, false);
   assert.equal(installed.startupShortcut, true);
   const removed = await serviceTask("uninstall", s.cfg, opts);
   assert.equal(removed.startupShortcut, false);

@@ -107,11 +107,14 @@ function quotaCard(limits, provider, codex) {
   const emptyClaude = claudeStatus === "no-credentials" ? "Connexion Claude absente : lancez `claude auth login` dans un terminal"
     : claudeStatus === "expired" ? "Connexion Claude expirée : relancez `claude auth login`"
     : "Relevé Claude indisponible : lancez claude auth login sur ce PC, puis rechargez.";
+  const loginEnd = overview?.claudeUsageStatus?.loginExpiresAt;
+  const loginSoon = !codex && loginEnd && loginEnd - Date.now() < 3 * 86_400_000;
   const source = limits?.source === "claude-statusline" ? "status line" : "relevé direct";
   return `<section class="quota-card" aria-label="${esc(provider)}">
     <div class="quota-heading">${logo(codex ? "chatgpt" : "claude")}<h2>${esc(provider)}</h2><span class="note">${esc(limits?.planType || "—")}</span><span class="note" title="${esc(source)}" data-observed-at="${esc(limits?.observedAt || "")}">${esc(observedLabel(limits?.observedAt))}</span>${refresh ? `<button class="btn refresh-quota" id="refreshCodex" aria-label="${refreshingCodex ? "Rafraîchissement en cours" : "Rafraîchir les quotas ChatGPT"}"${refreshingCodex ? " disabled" : ""}>${icon("refresh")}</button>` : ""}</div>
     ${quotaWindow(limits?.primary, "5 heures", provider, history["5h"], predictions["5h"], "5h")}${quotaWindow(limits?.secondary, "7 jours", provider, history["7d"], predictions["7d"], "7d")}
     ${!limits ? `<div class="note">${esc(codex ? "Pas encore de données ChatGPT" : emptyClaude)}</div>` : ""}
+    ${loginSoon ? `<div class="note" role="status">${esc(loginEnd > Date.now() ? `Connexion Claude à renouveler avant le ${fmtDateTime(loginEnd)}` : "Connexion Claude terminée")} : lancez claude auth login dans un terminal</div>` : ""}
     ${!codex && overview?.claudeUsageStatus && claudeStatus !== "ok" && !(claudeStatus === "throttled" && limits?.observedAt && Date.now() - Date.parse(limits.observedAt) < 30 * 60_000) ? `<div class="note">${esc(overview.claudeUsageStatus.message || emptyClaude)}</div>` : ""}
   </section>`;
 }

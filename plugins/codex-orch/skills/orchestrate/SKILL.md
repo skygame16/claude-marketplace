@@ -85,7 +85,7 @@ Ne surveille jamais les processus ni les fichiers du job, et ne boucle pas sur `
 
 Annonce le résultat en une ligne. Le push se fait uniquement avec l'accord de l'utilisateur.
 
-Si le projet passe par des PR, intègre la branche du job dans ta branche de travail, puis appelle `codex_discard`. Le job est alors marqué fusionné, pas abandonné.
+Si le projet passe par des PR : intègre le travail du job dans ta branche de travail et ouvre la PR, puis appelle `codex_discard(job_id, reason, integrated: true, pr_url)`. Le job est marqué fusionné, même après un squash ou des retouches. Sans `integrated`, il risque d'être marqué abandonné.
 
 `codex_discard(job_id, reason)` : donne toujours la raison en une phrase (doublon, mauvaise approche, refait à la main…). Elle s'affiche dans le tableau de bord.
 

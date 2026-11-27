@@ -82,6 +82,13 @@ export function closeReason(job: Job, reason?: string, wasActive = false): { sta
   if (job.headCommit && job.headCommit !== job.baseCommit) {
     try { into = wt.branchesContaining(job.repoRoot, job.headCommit, job.baseBranch); } catch { /* dépôt absent : abandon simple */ }
   }
+  // Claude a pu réécrire la branche de la tâche avant la PR : sa pointe actuelle compte aussi, si elle apporte un commit.
+  if (!into.length) {
+    try {
+      const tip = wt.git(job.repoRoot, ["rev-parse", "--verify", "-q", job.branch], true);
+      if (tip && tip !== job.headCommit && wt.git(job.repoRoot, ["merge-base", tip, job.baseCommit], true) !== tip) into = wt.branchesContaining(job.repoRoot, tip, job.baseBranch);
+    } catch { /* branche absente : suite inchangée */ }
+  }
   if (into.length) return { state: "merged", reason: `Intégrée hors codex_merge, dans ${into.slice(0, 3).join(", ")}${into.length > 3 ? "…" : ""}` };
   // PR fusionnée en squash ou reprise telle quelle : autre commit, mais le travail est déjà dans la branche de base.
   if (job.headCommit && job.headCommit !== job.baseCommit) {
@@ -95,34 +102,56 @@ export function closeReason(job: Job, reason?: string, wasActive = false): { sta
 
 const SETTLE_FROM: JobState[] = ["done", "failed", "timeout", "quota", "cancelled"];
 const settledTips = new Map<string, string>();
+let settlingIntegratedJobs = false;
 
 /**
  * Tâches terminées mais jamais closes alors que leur travail est déjà dans la branche de base (PR, squash,
  * fusion à la main) : marquées fusionnées, worktree et branche supprimés s'il ne reste rien de non commité.
  */
-export function settleIntegratedJobs(cfg: Config): string[] {
-  const settled: string[] = [];
-  for (const job of listJobsIn(cfg.home).filter((j) => SETTLE_FROM.includes(j.state) && j.headCommit && j.headCommit !== j.baseCommit)) {
-    let tip: string;
-    try { tip = wt.git(job.repoRoot, ["rev-parse", job.baseBranch], true); } catch { continue; }
-    // Rien à refaire tant que la branche de base n'a pas bougé.
-    if (!tip || settledTips.get(job.id) === tip) continue;
-    settledTips.set(job.id, tip);
-    const close = closeReason(job);
-    if (close.state !== "merged" || !wt.worktreeClean(job.worktree)) continue;
-    try {
-      wt.removeWorktree(job.repoRoot, job.worktree, job.branch);
-      updateJob(jobDirIn(cfg.home, job.id), (fresh) => {
-        if (!SETTLE_FROM.includes(fresh.state)) return;
-        fresh.state = "merged"; fresh.closeReason = close.reason;
-      });
-      settled.push(job.id);
-    } catch { /* réessayé au prochain passage si la branche bouge */ }
+export async function settleIntegratedJobs(cfg: Config): Promise<string[]> {
+  if (settlingIntegratedJobs) return [];
+  settlingIntegratedJobs = true;
+  try {
+    const settled: string[] = [];
+    for (const job of listJobsIn(cfg.home).filter((j) => SETTLE_FROM.includes(j.state) && j.headCommit && j.headCommit !== j.baseCommit)) {
+      try {
+        const tip = wt.git(job.repoRoot, ["rev-parse", job.baseBranch], true);
+        // Rien à refaire tant que la branche de base n'a pas bougé.
+        if (!tip || settledTips.get(job.id) === tip) continue;
+        settledTips.set(job.id, tip);
+        const close = closeReason(job);
+        if (close.state !== "merged" || !wt.worktreeClean(job.worktree)) continue;
+        await wt.removeWorktreeAsync(job.repoRoot, job.worktree, job.branch);
+        updateJob(jobDirIn(cfg.home, job.id), (fresh) => {
+          if (!SETTLE_FROM.includes(fresh.state)) return;
+          fresh.state = "merged"; fresh.closeReason = close.reason;
+        });
+        settled.push(job.id);
+      } catch { /* poursuivre le passage même si une tâche échoue */ }
+    }
+    return settled;
+  } finally {
+    settlingIntegratedJobs = false;
   }
-  return settled;
 }
 
-export async function discardJob(cfg: Config, id: string, reason?: string): Promise<Job> {
+/** Lien de PR affiché dans le tableau de bord : http(s) uniquement, sans identifiants. */
+export function prLink(value: string): string {
+  let url: URL;
+  try { url = new URL(value.trim()); } catch { throw new Error("pr_url invalide : URL complète attendue (https://…)."); }
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.href.length > 500) {
+    throw new Error("pr_url invalide : lien http(s) sans identifiants, 500 caractères au plus.");
+  }
+  return url.href;
+}
+
+/**
+ * integrated : Claude affirme que le travail est livré (PR squashée, retouchée, base locale en retard) ;
+ * le job est alors marqué fusionné sans vérification git.
+ */
+export async function discardJob(cfg: Config, id: string, reason?: string, opts: { integrated?: boolean; prUrl?: string } = {}): Promise<Job> {
+  if (opts.prUrl !== undefined && !opts.integrated) throw new Error("pr_url exige integrated: true.");
+  const prUrl = opts.prUrl === undefined ? undefined : prLink(opts.prUrl);
   const dir = jobDir(cfg, id);
   let job = loadJob(cfg, id);
   const wasActive = ACTIVE.includes(job.state);
@@ -132,9 +161,14 @@ export async function discardJob(cfg: Config, id: string, reason?: string): Prom
     if (ACTIVE.includes(job.state)) throw new Error(`Impossible d'arrêter le job ${id} ; réessayez.`);
   }
   // Avant la suppression de la branche : sinon le commit n'est plus rattaché qu'aux autres branches.
-  const close = closeReason(job, reason, wasActive);
+  const close = opts.integrated
+    ? { state: "merged" as const, reason: reason?.trim().slice(0, 300) || "Intégrée par PR, hors codex_merge" }
+    : closeReason(job, reason, wasActive);
   wt.removeWorktree(job.repoRoot, job.worktree, job.branch);
-  return updateJob(dir, (fresh) => { fresh.state = close.state; fresh.closeReason = close.reason; });
+  return updateJob(dir, (fresh) => {
+    fresh.state = close.state; fresh.closeReason = close.reason;
+    if (prUrl) fresh.prUrl = prUrl;
+  });
 }
 
 export interface WaitResult {

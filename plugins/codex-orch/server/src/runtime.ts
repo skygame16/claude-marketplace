@@ -10,6 +10,7 @@ import { isAlive } from "./codex-runner.ts";
 import { healthy, loadDashboardConfig, pluginVersion, readState, stateFile, type DashboardInfo } from "./dashboard-launch.ts";
 
 export const TASK_NAME = "codex-orch-dashboard";
+export const WATCH_TASK_NAME = `${TASK_NAME}-watch`;
 const execute = promisify(execFile);
 export interface ServiceOptions {
   /** Points d'injection : les tests ne touchent jamais au vrai planificateur. */
@@ -48,8 +49,8 @@ function scheduler(opts: ServiceOptions) {
     : execute("schtasks", args, { windowsHide: true, encoding: "utf8", timeout: 10_000 });
 }
 
-async function taskExists(opts: ServiceOptions): Promise<boolean> {
-  try { await scheduler(opts)(["/query", "/tn", TASK_NAME]); return true; }
+async function taskExists(opts: ServiceOptions, name = TASK_NAME): Promise<boolean> {
+  try { await scheduler(opts)(["/query", "/tn", name]); return true; }
   catch { return false; }
 }
 
@@ -169,9 +170,15 @@ export async function serviceTask(action: "install" | "uninstall" | "status", cf
       if (!fs.existsSync(lnk)) throw new Error("Tâche planifiée refusée et raccourci de démarrage non créé");
       (opts.launch ?? launchDashboard)(cfg);
     }
+    // Relance après un plantage : si le service tourne déjà, son port est pris et cette instance s'arrête aussitôt.
+    // Facultative : un refus de Windows n'empêche pas l'installation (watchTask reste à false).
+    try { await run(["/create", "/tn", WATCH_TASK_NAME, "/sc", "minute", "/mo", "5", "/rl", "limited", "/f", "/tr", `conhost.exe ${args}`]); }
+    catch { /* tâche refusée */ }
   } else if (action === "uninstall") {
     try {
       fs.rmSync(startupShortcut(opts), { force: true });
+      // D'abord la relance, sinon elle pourrait redémarrer le service qu'on retire.
+      if (await taskExists(opts, WATCH_TASK_NAME)) await run(["/delete", "/tn", WATCH_TASK_NAME, "/f"]);
       if (await taskExists(opts)) await run(["/delete", "/tn", TASK_NAME, "/f"]);
     } finally {
       const info = readState(cfg);
@@ -181,7 +188,7 @@ export async function serviceTask(action: "install" | "uninstall" | "status", cf
   const info = readState(cfg);
   const config = loadDashboardConfig(cfg);
   return {
-    taskPresent: await taskExists(opts), startupShortcut: fs.existsSync(startupShortcut(opts)), healthy: !!info && await healthy(info),
+    taskPresent: await taskExists(opts), watchTask: await taskExists(opts, WATCH_TASK_NAME), startupShortcut: fs.existsSync(startupShortcut(opts)), healthy: !!info && await healthy(info),
     version: info?.version ?? pluginVersion(path.dirname(dashboard)),
     port: info?.port ?? config.port, hosts: config.hosts,
   };

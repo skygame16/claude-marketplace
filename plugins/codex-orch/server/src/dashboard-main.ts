@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import { writeJsonAtomic } from "./atomic-file.ts";
 import { startClaudeUsagePoller } from "./claude-usage.ts";
-import { listClaudeSessions } from "./sessions.ts";
+import { listClaudeSessions, renewsCredentials } from "./sessions.ts";
 import { isAlive } from "./codex-runner.ts";
 import { createDashboardServer } from "./dashboard.ts";
 import { loadDashboardConfig, pluginVersion, readState, stateFile, type DashboardInfo } from "./dashboard-launch.ts";
@@ -22,9 +22,9 @@ const wantedPort = loadDashboardConfig(cfg, process.env, service ? 8787 : 0).por
 let last = Date.now();
 
 const server = createDashboardServer(cfg, { token, onActivity: () => (last = Date.now()) });
-// Une session Claude vivante renouvelle elle-même son jeton : le tableau de bord ne le fait qu'en son absence.
-const claudeRunning = async () => (await listClaudeSessions(cfg.home)).some((session) => isAlive(session.pid));
-const claudeUsage = process.env.CODEX_ORCH_CLAUDE_USAGE === "off" ? null : startClaudeUsagePoller(cfg, { claudeRunning });
+// Une session Claude de terminal renouvelle elle-même le jeton : le tableau de bord ne le fait qu'en son absence.
+const claudeRunning = async () => (await listClaudeSessions(cfg.home)).some((session) => isAlive(session.pid) && renewsCredentials(session));
+let claudeUsage: { stop(): void } | undefined;
 
 function cleanup() {
   if (readState(cfg)?.pid === process.pid) fs.rmSync(stateFile(cfg), { force: true });
@@ -48,6 +48,8 @@ server.listen(wantedPort, "127.0.0.1", () => {
     version: pluginVersion(),
   };
   writeJsonAtomic(stateFile(cfg), info, { pretty: true });
+  // Seulement une fois le port obtenu : une instance en double ne doit pas s'arrêter au milieu d'un renouvellement de jeton.
+  if (process.env.CODEX_ORCH_CLAUDE_USAGE !== "off") claudeUsage = startClaudeUsagePoller(cfg, { claudeRunning });
   process.stdout.write(`Tableau de bord codex-orch : ${info.url}\n`);
 });
 server.on("error", (e) => {

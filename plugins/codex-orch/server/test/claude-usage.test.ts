@@ -9,7 +9,10 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { pollClaudeUsageOnce, startClaudeUsagePoller, type ClaudeUsageOptions } from "../src/claude-usage.ts";
+import {
+  clearClaudeUsageThrottlesForTest, pollClaudeUsageOnce, readClaudeUsageStatus,
+  startClaudeUsagePoller, type ClaudeUsageOptions,
+} from "../src/claude-usage.ts";
 import { readClaudeLimits } from "../src/usage.ts";
 import { loadConfig } from "../src/config.ts";
 import { createDashboardServer, TOKEN_HEADER } from "../src/dashboard.ts";
@@ -55,7 +58,7 @@ function noSecrets(value: unknown) {
 }
 function status(home: string, expected: string) {
   const value = read(path.join(home, "claude-usage-status.json"));
-  assert.deepEqual(Object.keys(value).sort(), ["at", "message", "status"]);
+  assert.deepEqual(Object.keys(value).filter((key) => key !== "loginExpiresAt" && key !== "throttledUntil").sort(), ["at", "message", "status"]);
   assert.equal(value.status, expected);
   assert.ok(Number.isFinite(Date.parse(value.at)));
   noSecrets(value);
@@ -467,7 +470,9 @@ test("overview : uniquement status/message assainis, aucune route ni donnée sec
     if (value === undefined) delete process.env[key]; else process.env[key] = value;
   } });
   fs.mkdirSync(s.home);
-  fs.writeFileSync(path.join(s.home, "claude-usage-status.json"), JSON.stringify({ status: "expired", at: ACCESS, message: ACCESS, accessToken: ACCESS }));
+  fs.writeFileSync(path.join(s.home, "claude-usage-status.json"), JSON.stringify({
+    status: "expired", at: ACCESS, message: ACCESS, accessToken: ACCESS, throttledUntil: NOW + 1200_000,
+  }));
   const server = createDashboardServer(loadConfig({ CODEX_ORCH_HOME: s.home, CODEX_ORCH_CODEX_BIN: path.join(s.dir, "missing") }), { token: "test-dashboard-token" });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -502,19 +507,81 @@ test("carte Claude : messages de connexion, libellés de source et échappement"
   }
 });
 
-test("HTTP 429 : statut throttled, pause d'au moins 10 minutes ou Retry-After", async (t) => {
+test("fin de connexion : date publiée, alerte dans les 3 jours seulement", async (t) => {
   const s = setup(t);
+  s.document.claudeAiOauth.refreshTokenExpiresAt = NOW + 86400_000;
+  s.write();
+  s.opts.fetch = fakeFetch(() => json(quotas));
+  assert.equal(await pollClaudeUsageOnce(s.cfg, s.opts), "ok");
+  assert.equal(status(s.home, "ok").loginExpiresAt, NOW + 86400_000);
+  assert.equal(readClaudeUsageStatus(s.home)?.loginExpiresAt, NOW + 86400_000);
+  const script = assembleDashboard().match(/<script>([\s\S]*?)<\/script>/)![1];
+  const client = vm.createContext({ overview: null, refreshingCodex: false, icon: () => "", logo: () => "", observedLabel: () => "",
+    quotaWindow: () => "", fmtDateTime: () => "DATE", esc: String });
+  vm.runInContext(script.slice(script.indexOf("function quotaCard("), script.indexOf("function renderQuotas(")), client);
+  const card = (loginExpiresAt: number, codex = false) => {
+    client.overview = { claudeUsageStatus: { status: "ok", message: "", loginExpiresAt } };
+    return String(vm.runInContext(`quotaCard({}, "X", ${codex})`, client));
+  };
+  assert.match(card(Date.now() + 86400_000), /à renouveler avant le DATE.*claude auth login/);
+  assert.match(card(Date.now() - 1000), /Connexion Claude terminée/);
+  assert.doesNotMatch(card(Date.now() + 4 * 86400_000), /claude auth login/);
+  assert.doesNotMatch(card(Date.now() + 86400_000, true), /claude auth login/);
+});
+
+test("HTTP 429 : Retry-After conservé au redémarrage, même avec un jeton expiré", async (t) => {
+  const s = setup(t);
+  let at = NOW;
+  const calls: string[] = [];
+  const until = NOW + 1200_000;
+  s.opts.now = () => at;
+  s.opts.fetch = fakeFetch((url) => {
+    calls.push(url);
+    return new Response("{}", { status: 429, headers: { "retry-after": "1200" } });
+  });
+  assert.equal(await pollClaudeUsageOnce(s.cfg, s.opts), "throttled");
+  const saved = status(s.home, "throttled");
+  assert.equal(saved.message, "Relevé Claude limité par Anthropic");
+  assert.equal(saved.throttledUntil, until);
+  assert.deepEqual(calls, [USAGE]);
+
+  s.document.claudeAiOauth.expiresAt = NOW;
+  s.write();
+  s.opts.fetch = fakeFetch((url) => {
+    calls.push(url);
+    return url === TOKEN ? json(renewed) : json(quotas);
+  });
+  calls.length = 0;
+  at = until - 1;
+  assert.equal(await pollClaudeUsageOnce(s.cfg, s.opts), "throttled");
+  clearClaudeUsageThrottlesForTest();
+  assert.equal(await pollClaudeUsageOnce(s.cfg, s.opts), "throttled");
+  assert.equal(calls.length, 0, "aucune requête pendant la pause");
+
+  at = until;
+  assert.equal(await pollClaudeUsageOnce(s.cfg, s.opts), "ok");
+  assert.deepEqual(calls, [TOKEN, USAGE]);
+  assert.ok(!Object.hasOwn(status(s.home, "ok"), "throttledUntil"));
+});
+
+test("HTTP 429 : une pause restaurée trop lointaine est plafonnée à deux heures", async (t) => {
+  const s = setup(t);
+  fs.mkdirSync(s.home);
+  fs.writeFileSync(path.join(s.home, "claude-usage-status.json"), JSON.stringify({
+    status: "throttled", throttledUntil: NOW + 365 * 24 * 60 * 60_000,
+  }));
   let at = NOW, calls = 0;
   s.opts.now = () => at;
-  s.opts.fetch = fakeFetch(() => { calls++; return new Response("{}", { status: 429, headers: { "retry-after": "1200" } }); });
+  s.opts.fetch = fakeFetch(() => { calls++; return json(quotas); });
+  s.document.claudeAiOauth.expiresAt = NOW + 3 * 60 * 60_000;
+  s.write();
   assert.equal(await pollClaudeUsageOnce(s.cfg, s.opts), "throttled");
-  assert.equal(status(s.home, "throttled").message, "Relevé Claude limité par Anthropic");
-  at += 20 * 60_000 - 1;
+  at = NOW + 2 * 60 * 60_000 - 1;
   assert.equal(await pollClaudeUsageOnce(s.cfg, s.opts), "throttled");
-  assert.equal(calls, 1, "aucune requête pendant la pause");
+  assert.equal(calls, 0);
   at++;
-  await pollClaudeUsageOnce(s.cfg, s.opts);
-  assert.equal(calls, 2);
+  assert.equal(await pollClaudeUsageOnce(s.cfg, s.opts), "ok");
+  assert.equal(calls, 1);
 });
 
 test("session Claude ouverte : jamais de renouvellement, relevé avec le jeton encore valide", async (t) => {

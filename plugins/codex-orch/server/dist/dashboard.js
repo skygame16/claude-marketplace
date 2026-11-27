@@ -134,10 +134,11 @@ function writeNewestSnapshot(file, snapshot) {
 import fs2 from "node:fs";
 import os2 from "node:os";
 import path3 from "node:path";
+var STATUS_FILE = "claude-usage-status.json";
 function readClaudeUsageStatus(home) {
   let claudeUsageStatus;
   try {
-    const value = JSON.parse(fs2.readFileSync(path3.join(home, "claude-usage-status.json"), "utf8"));
+    const value = JSON.parse(fs2.readFileSync(path3.join(home, STATUS_FILE), "utf8"));
     const messages = {
       ok: "Relev\xE9 direct \xE0 jour",
       error: "Relev\xE9 Claude impossible",
@@ -146,7 +147,11 @@ function readClaudeUsageStatus(home) {
       expired: "Connexion Claude expir\xE9e : relancez claude auth login"
     };
     if (typeof value?.status === "string" && Object.hasOwn(messages, value.status)) {
-      claudeUsageStatus = { status: value.status, message: messages[value.status] };
+      claudeUsageStatus = {
+        status: value.status,
+        message: messages[value.status],
+        ...Number.isFinite(value.loginExpiresAt) ? { loginExpiresAt: value.loginExpiresAt } : {}
+      };
     }
   } catch {
   }
@@ -160,6 +165,17 @@ var REFRESH_BACKOFF_MS = 15 * 6e4;
 var failedRefreshes = /* @__PURE__ */ new Map();
 var throttledUntil = /* @__PURE__ */ new Map();
 var THROTTLE_MIN_MS = 10 * 6e4;
+var RESTORED_THROTTLE_MAX_MS = 2 * 60 * 6e4;
+function restoreThrottle(statusFile, now) {
+  try {
+    const until = JSON.parse(fs2.readFileSync(statusFile, "utf8"))?.throttledUntil;
+    if (typeof until === "number" && Number.isFinite(until) && until > now) {
+      return Math.min(until, now + RESTORED_THROTTLE_MAX_MS);
+    }
+  } catch {
+  }
+  return void 0;
+}
 function record(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -272,13 +288,28 @@ function limit(value, windowMinutes) {
 }
 async function poll(cfg2, opts, signal) {
   const now = opts.now ?? Date.now;
-  const observedAt = new Date(now()).toISOString();
+  const startedAt = now();
+  const observedAt = new Date(startedAt).toISOString();
   const file = path3.resolve(opts.credentialsPath ?? process.env.CODEX_ORCH_CLAUDE_CREDENTIALS ?? path3.join(os2.homedir(), ".claude", ".credentials.json"));
-  const finish = async (status, message) => {
+  const statusFile = path3.join(cfg2.home, STATUS_FILE);
+  const pause = throttledUntil.get(file) ?? restoreThrottle(statusFile, startedAt);
+  if (pause !== void 0 && startedAt < pause) {
+    throttledUntil.set(file, pause);
+    return "throttled";
+  }
+  let loginExpiresAt;
+  const finish = async (status, message, until) => {
     if (signal?.aborted) return status;
     try {
       fs2.mkdirSync(cfg2.home, { recursive: true });
-      writeJsonAtomic(path3.join(cfg2.home, "claude-usage-status.json"), { status, at: new Date(now()).toISOString(), message }, { mode: 384 });
+      writeJsonAtomic(statusFile, {
+        status,
+        at: new Date(now()).toISOString(),
+        message,
+        ...typeof loginExpiresAt === "number" && loginExpiresAt > 0 ? { loginExpiresAt } : {},
+        ...until !== void 0 ? { throttledUntil: until } : {}
+      }, { mode: 384 });
+      if (until === void 0) throttledUntil.delete(file);
       return status;
     } catch {
       return "error";
@@ -288,6 +319,7 @@ async function poll(cfg2, opts, signal) {
     const initial = credentials(file);
     if (!initial) return finish("no-credentials", "Connexion Claude absente : lancez claude auth login dans un terminal");
     let oauth = initial.oauth;
+    loginExpiresAt = oauth.refreshTokenExpiresAt;
     let refreshed = false;
     const leaveToClaude = async () => await opts.claudeRunning?.().catch(() => true) === true;
     const waiting = "Jeton bient\xF4t expir\xE9 : la session Claude ouverte le renouvellera";
@@ -299,10 +331,9 @@ async function poll(cfg2, opts, signal) {
         const result = await refresh(file, oauth, opts, signal);
         if (!("oauth" in result)) return finish("expired", result.message);
         oauth = result.oauth;
+        loginExpiresAt = oauth.refreshTokenExpiresAt;
       }
     }
-    const pause = throttledUntil.get(file);
-    if (pause !== void 0 && now() < pause) return "throttled";
     const usage = () => (opts.fetch ?? globalThis.fetch)(opts.fetch ? opts.usageUrl ?? USAGE_URL : USAGE_URL, {
       method: "GET",
       redirect: "error",
@@ -316,15 +347,17 @@ async function poll(cfg2, opts, signal) {
       const result = await refresh(file, oauth, opts, signal);
       if (!("oauth" in result)) return finish("expired", result.message);
       oauth = result.oauth;
+      loginExpiresAt = oauth.refreshTokenExpiresAt;
       response = await usage();
     }
     if (response.status === 401) return finish("expired", "Connexion Claude expir\xE9e : relancez claude auth login");
     if (response.status === 429) {
       const retryAfter = Number(response.headers?.get?.("retry-after"));
-      throttledUntil.set(file, now() + Math.max(THROTTLE_MIN_MS, Number.isFinite(retryAfter) ? retryAfter * 1e3 : 0));
-      return finish("throttled", "Relev\xE9 Claude limit\xE9 par Anthropic");
+      const retryAfterMs = retryAfter * 1e3;
+      const until = now() + Math.max(THROTTLE_MIN_MS, Number.isFinite(retryAfterMs) ? retryAfterMs : 0);
+      throttledUntil.set(file, until);
+      return finish("throttled", "Relev\xE9 Claude limit\xE9 par Anthropic", until);
     }
-    throttledUntil.delete(file);
     if (response.status !== 200) return finish("error", `Relev\xE9 impossible (HTTP ${response.status})`);
     const data = await response.json();
     if (!record(data)) return finish("error", "R\xE9ponse de quotas invalide");
@@ -575,6 +608,14 @@ async function listClaudeSessions(home, opts = {}) {
   cache.set(key, { at: now, value });
   return (await value).map((s) => ({ ...s }));
 }
+function renewsCredentials(session) {
+  try {
+    const data = JSON.parse(fs3.readFileSync(path4.join(os3.homedir(), ".claude", "sessions", `${session.pid}.json`), "utf8"));
+    return data?.sessionId !== session.sessionId || data.entrypoint !== "claude-desktop";
+  } catch {
+    return true;
+  }
+}
 var isScratchSession = (session) => /[\\/]scratch-workspaces[\\/]/i.test(session.cwd);
 
 // src/codex-runner.ts
@@ -660,9 +701,10 @@ import { gzipSync as gzipSync2 } from "node:zlib";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // src/worktree.ts
-import { spawnSync as spawnSync2 } from "node:child_process";
+import { execFile as execFile2, spawnSync as spawnSync2 } from "node:child_process";
 import fs6 from "node:fs";
 import path7 from "node:path";
+import { promisify as promisify2 } from "node:util";
 var ORCH_DIR = ".codex-orch";
 var GitError = class extends Error {
 };
@@ -727,6 +769,31 @@ function removeWorktree(root, wt, branch) {
       git(root, ["worktree", "prune"], true);
     } finally {
       git(root, ["branch", "-D", branch], true);
+    }
+  }
+}
+var execFileAsync = promisify2(execFile2);
+async function removeWorktreeAsync(root, wt, branch) {
+  const runGit = async (args) => {
+    try {
+      await execFileAsync("git", args, { cwd: root, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    } catch (e) {
+      const error = e;
+      if (typeof error.code !== "number" && !error.signal) throw error;
+    }
+  };
+  try {
+    if (fs6.existsSync(wt)) {
+      await runGit(["worktree", "remove", "--force", wt]);
+      if (fs6.existsSync(wt)) {
+        await fs6.promises.rm(wt, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      }
+    }
+  } finally {
+    try {
+      await runGit(["worktree", "prune"]);
+    } finally {
+      await runGit(["branch", "-D", branch]);
     }
   }
 }
@@ -1271,11 +1338,26 @@ function cancelJob(cfg2, id) {
     fresh.codexPid = void 0;
   });
 }
+async function waitForState(cfg2, id, states, timeoutMs) {
+  const t0 = Date.now();
+  for (; ; ) {
+    const j = loadJob(cfg2, id);
+    if (states.includes(j.state) || Date.now() - t0 > timeoutMs) return j;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
 function closeReason(job, reason, wasActive = false) {
   let into = [];
   if (job.headCommit && job.headCommit !== job.baseCommit) {
     try {
       into = branchesContaining(job.repoRoot, job.headCommit, job.baseBranch);
+    } catch {
+    }
+  }
+  if (!into.length) {
+    try {
+      const tip = git(job.repoRoot, ["rev-parse", "--verify", "-q", job.branch], true);
+      if (tip && tip !== job.headCommit && git(job.repoRoot, ["merge-base", tip, job.baseCommit], true) !== tip) into = branchesContaining(job.repoRoot, tip, job.baseBranch);
     } catch {
     }
   }
@@ -1291,31 +1373,64 @@ function closeReason(job, reason, wasActive = false) {
 }
 var SETTLE_FROM = ["done", "failed", "timeout", "quota", "cancelled"];
 var settledTips = /* @__PURE__ */ new Map();
-function settleIntegratedJobs(cfg2) {
-  const settled = [];
-  for (const job of listJobsIn(cfg2.home).filter((j) => SETTLE_FROM.includes(j.state) && j.headCommit && j.headCommit !== j.baseCommit)) {
-    let tip;
-    try {
-      tip = git(job.repoRoot, ["rev-parse", job.baseBranch], true);
-    } catch {
-      continue;
+var settlingIntegratedJobs = false;
+async function settleIntegratedJobs(cfg2) {
+  if (settlingIntegratedJobs) return [];
+  settlingIntegratedJobs = true;
+  try {
+    const settled = [];
+    for (const job of listJobsIn(cfg2.home).filter((j) => SETTLE_FROM.includes(j.state) && j.headCommit && j.headCommit !== j.baseCommit)) {
+      try {
+        const tip = git(job.repoRoot, ["rev-parse", job.baseBranch], true);
+        if (!tip || settledTips.get(job.id) === tip) continue;
+        settledTips.set(job.id, tip);
+        const close = closeReason(job);
+        if (close.state !== "merged" || !worktreeClean(job.worktree)) continue;
+        await removeWorktreeAsync(job.repoRoot, job.worktree, job.branch);
+        updateJob(jobDirIn(cfg2.home, job.id), (fresh) => {
+          if (!SETTLE_FROM.includes(fresh.state)) return;
+          fresh.state = "merged";
+          fresh.closeReason = close.reason;
+        });
+        settled.push(job.id);
+      } catch {
+      }
     }
-    if (!tip || settledTips.get(job.id) === tip) continue;
-    settledTips.set(job.id, tip);
-    const close = closeReason(job);
-    if (close.state !== "merged" || !worktreeClean(job.worktree)) continue;
-    try {
-      removeWorktree(job.repoRoot, job.worktree, job.branch);
-      updateJob(jobDirIn(cfg2.home, job.id), (fresh) => {
-        if (!SETTLE_FROM.includes(fresh.state)) return;
-        fresh.state = "merged";
-        fresh.closeReason = close.reason;
-      });
-      settled.push(job.id);
-    } catch {
-    }
+    return settled;
+  } finally {
+    settlingIntegratedJobs = false;
   }
-  return settled;
+}
+function prLink(value) {
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new Error("pr_url invalide : URL compl\xE8te attendue (https://\u2026).");
+  }
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.href.length > 500) {
+    throw new Error("pr_url invalide : lien http(s) sans identifiants, 500 caract\xE8res au plus.");
+  }
+  return url.href;
+}
+async function discardJob(cfg2, id, reason, opts = {}) {
+  if (opts.prUrl !== void 0 && !opts.integrated) throw new Error("pr_url exige integrated: true.");
+  const prUrl = opts.prUrl === void 0 ? void 0 : prLink(opts.prUrl);
+  const dir2 = jobDir(cfg2, id);
+  let job = loadJob(cfg2, id);
+  const wasActive = ACTIVE.includes(job.state);
+  if (ACTIVE.includes(job.state)) {
+    cancelJob(cfg2, id);
+    job = await waitForState(cfg2, id, ["cancelled", "done", "failed", "timeout", "quota"], 2e4);
+    if (ACTIVE.includes(job.state)) throw new Error(`Impossible d'arr\xEAter le job ${id} ; r\xE9essayez.`);
+  }
+  const close = opts.integrated ? { state: "merged", reason: reason?.trim().slice(0, 300) || "Int\xE9gr\xE9e par PR, hors codex_merge" } : closeReason(job, reason, wasActive);
+  removeWorktree(job.repoRoot, job.worktree, job.branch);
+  return updateJob(dir2, (fresh) => {
+    fresh.state = close.state;
+    fresh.closeReason = close.reason;
+    if (prUrl) fresh.prUrl = prUrl;
+  });
 }
 
 // src/access.ts
@@ -1609,6 +1724,7 @@ function jobView(cfg2, j, sessions, identities) {
     resetAtLocal: j.resetAtLocal,
     warning: j.warning,
     ...typeof j.closeReason === "string" ? { closeReason: j.closeReason.slice(0, 300) } : {},
+    ...typeof j.prUrl === "string" && /^https?:\/\//i.test(j.prUrl) ? { prUrl: j.prUrl.slice(0, 500) } : {},
     workerAlive: isAlive(j.workerPid),
     resultStatus: typeof res?.status === "string" ? res.status : void 0,
     summary: typeof res?.summary === "string" ? res.summary : void 0
@@ -2021,12 +2137,8 @@ function createDashboardServer(cfg2, opts) {
     }
   };
   const settle = () => {
-    try {
-      settleIntegratedJobs(cfg2);
-    } catch (error) {
-      process.stderr.write(`[codex-orch dashboard] ${error.message}
-`);
-    }
+    settleIntegratedJobs(cfg2).catch((error) => process.stderr.write(`[codex-orch dashboard] ${error.message}
+`));
   };
   const settleTimer = setInterval(settle, 2 * 6e4);
   settleTimer.unref();
@@ -2135,16 +2247,50 @@ function createDashboardServer(cfg2, opts) {
         }
         return send(res, 200, { ok: true });
       }
-      const m = /^\/api\/jobs\/([A-Za-z0-9-]+)(\/cancel)?$/.exec(url.pathname);
+      const m = /^\/api\/jobs\/([A-Za-z0-9-]+)(?:\/(cancel|close))?$/.exec(url.pathname);
       if (m && req.method === "GET" && !m[2]) {
         const sessions = await listClaudeSessions(cfg2.home);
         return send(res, 200, jobDetailView(cfg2, m[1], sessions));
       }
-      if (m && req.method === "POST" && m[2]) {
+      if (m && req.method === "POST" && m[2] === "cancel") {
         const before = loadJob(cfg2, m[1]);
         if (!ACTIVE.includes(before.state)) return send(res, 409, { error: `Le job n'est pas actif (${before.state}).` });
         const j = cancelJob(cfg2, m[1]);
         return send(res, 200, { ok: true, message: `Annulation demand\xE9e : ${statusLine(j)}` });
+      }
+      if (m && req.method === "POST" && m[2] === "close") {
+        let body;
+        try {
+          body = JSON.parse(await readBody(req, 4096));
+        } catch {
+          return send(res, 400, { error: "Corps JSON invalide." });
+        }
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return send(res, 400, { error: "Objet JSON attendu." });
+        }
+        const { reason, prUrl } = body;
+        if (reason !== void 0 && (typeof reason !== "string" || reason.length > 300)) {
+          return send(res, 400, { error: "La raison doit \xEAtre un texte de 300 caract\xE8res au plus." });
+        }
+        if (prUrl !== void 0 && typeof prUrl !== "string") {
+          return send(res, 400, { error: "pr_url invalide." });
+        }
+        const job = loadJob(cfg2, m[1]);
+        if (!["done", "failed", "timeout", "quota", "cancelled"].includes(job.state)) {
+          return send(res, 409, { error: `Cl\xF4ture impossible dans cet \xE9tat (${job.state}).` });
+        }
+        if (!worktreeClean(job.worktree)) {
+          return send(res, 409, { error: "Modifications non commit\xE9es dans le worktree : cl\xF4ture refus\xE9e." });
+        }
+        try {
+          await discardJob(cfg2, m[1], reason?.trim() || "Marqu\xE9e fusionn\xE9e depuis le tableau de bord", { integrated: true, prUrl: prUrl || void 0 });
+        } catch (error) {
+          if (error instanceof Error && error.message.startsWith("pr_url invalide")) {
+            return send(res, 400, { error: error.message });
+          }
+          throw error;
+        }
+        return send(res, 200, { ok: true, state: "merged" });
       }
       return send(res, 404, { error: "Introuvable" });
     } catch (e) {
@@ -2185,8 +2331,8 @@ var idleMs = (Number.parseInt(process.env.CODEX_ORCH_DASHBOARD_IDLE_MIN ?? "", 1
 var wantedPort = loadDashboardConfig(cfg, process.env, service ? 8787 : 0).port || (service ? 8787 : 0);
 var last = Date.now();
 var server = createDashboardServer(cfg, { token, onActivity: () => last = Date.now() });
-var claudeRunning = async () => (await listClaudeSessions(cfg.home)).some((session) => isAlive(session.pid));
-var claudeUsage = process.env.CODEX_ORCH_CLAUDE_USAGE === "off" ? null : startClaudeUsagePoller(cfg, { claudeRunning });
+var claudeRunning = async () => (await listClaudeSessions(cfg.home)).some((session) => isAlive(session.pid) && renewsCredentials(session));
+var claudeUsage;
 function cleanup() {
   if (readState(cfg)?.pid === process.pid) fs16.rmSync(stateFile(cfg), { force: true });
 }
@@ -2211,6 +2357,7 @@ server.listen(wantedPort, "127.0.0.1", () => {
     version: pluginVersion()
   };
   writeJsonAtomic(stateFile(cfg), info, { pretty: true });
+  if (process.env.CODEX_ORCH_CLAUDE_USAGE !== "off") claudeUsage = startClaudeUsagePoller(cfg, { claudeRunning });
   process.stdout.write(`Tableau de bord codex-orch : ${info.url}
 `);
 });

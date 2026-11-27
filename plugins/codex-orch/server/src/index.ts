@@ -122,8 +122,13 @@ export function buildServer(cfg: Config): McpServer {
   s.registerTool(
     "codex_discard",
     {
-      description: "Clôt un job sans codex_merge : arrête Codex si besoin, supprime le worktree et la branche. Si le commit du job est déjà dans une autre branche (fusion par PR ou manuelle), le job est marqué fusionné au lieu d'abandonné.",
-      inputSchema: { job_id: jobId, reason: z.string().max(300).optional().describe("Pourquoi le job est abandonné, en une phrase : affiché dans le tableau de bord") },
+      description: "Clôt un job sans codex_merge : arrête Codex si besoin, supprime le worktree et la branche. integrated=true : travail livré par PR (squash, retouches) → marqué fusionné, avec la raison et pr_url. Sinon fusionné seulement si git retrouve le commit ou son contenu dans une branche, abandonné autrement.",
+      inputSchema: {
+        job_id: jobId,
+        reason: z.string().max(300).optional().describe("Raison de la clôture, en une phrase : affichée dans le tableau de bord"),
+        integrated: z.boolean().optional().describe("true si le travail du job a été intégré par une PR : force l'état fusionné"),
+        pr_url: z.string().max(500).optional().describe("Lien http(s) de la PR (avec integrated=true)"),
+      },
     },
     wrap((a) => t.toolDiscard(cfg, a)),
   );

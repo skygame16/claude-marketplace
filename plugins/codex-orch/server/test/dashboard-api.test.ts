@@ -9,6 +9,7 @@ import path from "node:path";
 import type { Config } from "../src/config.ts";
 import * as jobs from "../src/jobs.ts";
 import { pluginVersion, TOKEN_HEADER } from "../src/dashboard.ts";
+import { createWorktree } from "../src/worktree.ts";
 import { setupDashboard, TOKEN } from "./dashboard-helpers.ts";
 
 let cfg: Config;
@@ -253,4 +254,82 @@ test("API : renommage de projet (CSRF, validation, persistance)", async () => {
   assert.equal((await api("/api/projects/name", { method: "POST", headers: { "x-codex-orch-csrf": "1" }, body: "{" })).status, 400);
   assert.equal((await post({ key: "e:/x", name: "Nom" })).status, 200);
   assert.equal(JSON.parse(fs.readFileSync(path.join(cfg.home, "project-names.json"), "utf8"))["e:/x"], "Nom");
+});
+
+test("API : clôture manuelle d'une tâche fusionnée", async (t) => {
+  function fixture(id: string, state: jobs.JobState, withWorktree = false) {
+    const dir = jobs.jobDir(cfg, id);
+    const wt = withWorktree ? createWorktree(repo, id) : undefined;
+    const now = new Date().toISOString();
+    const job: jobs.Job = {
+      id, state, createdAt: now, updatedAt: now, repoRoot: repo, worktree: wt?.path ?? path.join(dir, "missing"),
+      branch: wt?.branch ?? "unused", baseBranch: "main", baseCommit: wt?.baseCommit ?? "unused",
+      specOrig: path.join(repo, "spec.md"), specRel: "spec.md", model: "test", effort: "high",
+      timeoutMin: 1, fixCount: 0, runs: [],
+      usage: { input_tokens: 0, output_tokens: 0, cached_input_tokens: 0, reasoning_output_tokens: 0 },
+    };
+    fs.mkdirSync(dir, { recursive: true });
+    jobs.writeJob(dir, job);
+    return job;
+  }
+  const post = (id: string, body: string, csrf = true) => api(`/api/jobs/${id}/close`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(csrf ? { "x-codex-orch-csrf": "1" } : {}) },
+    body,
+  });
+
+  await t.test("enregistre la raison et la PR, puis refuse une nouvelle clôture", async () => {
+    const job = fixture("close-done", "done", true);
+    const prUrl = "https://github.com/o/r/pull/80";
+    const result = await post(job.id, JSON.stringify({ reason: "  Livrée par la PR #80  ", prUrl }));
+    assert.deepEqual(result, { status: 200, body: { ok: true, state: "merged" } });
+    const closed = jobs.loadJob(cfg, job.id);
+    assert.equal(closed.state, "merged");
+    assert.equal(closed.closeReason, "Livrée par la PR #80");
+    assert.equal(closed.prUrl, prUrl);
+    assert.equal(fs.existsSync(job.worktree), false);
+    assert.equal((await post(job.id, "{}")).status, 409);
+    assert.deepEqual(jobs.loadJob(cfg, job.id), closed);
+  });
+
+  await t.test("accepte une raison vide et un lien omis", async () => {
+    const job = fixture("close-cancelled", "cancelled");
+    assert.equal((await post(job.id, '{"reason":"  "}')).status, 200);
+    const closed = jobs.loadJob(cfg, job.id);
+    assert.equal(closed.closeReason, "Marquée fusionnée depuis le tableau de bord");
+    assert.equal(closed.prUrl, undefined);
+  });
+
+  await t.test("préserve une tâche active", async () => {
+    const job = fixture("close-active", "running");
+    const before = jobs.loadJob(cfg, job.id);
+    assert.equal((await post(job.id, "{}")).status, 409);
+    assert.deepEqual(jobs.loadJob(cfg, job.id), before);
+    assert.equal(fs.existsSync(path.join(jobs.jobDir(cfg, job.id), "cancel.flag")), false);
+  });
+
+  await t.test("préserve un fichier non commité", async () => {
+    const job = fixture("close-dirty", "done", true);
+    const file = path.join(job.worktree, "draft.txt");
+    fs.writeFileSync(file, "brouillon");
+    const before = jobs.loadJob(cfg, job.id);
+    assert.deepEqual(await post(job.id, "{}"), {
+      status: 409, body: { error: "Modifications non commitées dans le worktree : clôture refusée." },
+    });
+    assert.equal(fs.readFileSync(file, "utf8"), "brouillon");
+    assert.deepEqual(jobs.loadJob(cfg, job.id), before);
+  });
+
+  await t.test("refuse le JSON, la raison ou l'URL invalides et exige le CSRF", async () => {
+    const job = fixture("close-validation", "done", true);
+    const before = jobs.loadJob(cfg, job.id);
+    assert.equal((await post(job.id, "{")).status, 400);
+    assert.equal((await post(job.id, JSON.stringify({ reason: "x".repeat(301) }))).status, 400);
+    const invalidUrl = await post(job.id, JSON.stringify({ prUrl: "javascript:alert(1)" }));
+    assert.equal(invalidUrl.status, 400);
+    assert.match(invalidUrl.body.error, /pr_url invalide/);
+    assert.equal((await post(job.id, "{}", false)).status, 403);
+    assert.deepEqual(jobs.loadJob(cfg, job.id), before);
+    assert.equal(fs.existsSync(job.worktree), true);
+  });
 });

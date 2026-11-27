@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { findClaudeBin, listClaudeSessions, sessionForPid, readClaudeTranscript } from "../src/sessions.ts";
+import { findClaudeBin, listClaudeSessions, sessionForPid, readClaudeTranscript, renewsCredentials } from "../src/sessions.ts";
 import { tempDir } from "./tmp.ts";
 
 const FAKE = fileURLToPath(new URL("./fixtures/fake-claude.mjs", import.meta.url));
@@ -226,4 +226,21 @@ test("transcript : résumé et question de fin de tour, effacée quand l'utilisa
   assert.equal(answered.recap, "Version publiée.");
   fs.appendFileSync(file, "\n" + wrap({ recap: "Piste 4 faite." }));
   assert.deepEqual([readClaudeTranscript("ask").recap, readClaudeTranscript("ask").pendingAsk], ["Piste 4 faite.", undefined]);
+});
+
+test("jeton Claude : seule une session de l'app de bureau identifiée laisse le tableau de bord renouveler", (t) => {
+  const { home } = setup(t);
+  const dir = path.join(home, "user", ".claude", "sessions");
+  fs.mkdirSync(dir, { recursive: true });
+  const write = (value: string) => fs.writeFileSync(path.join(dir, "42.json"), value);
+  const session = { pid: 42, sessionId: "s1" };
+  assert.equal(renewsCredentials(session), true, "fichier absent");
+  write("{");
+  assert.equal(renewsCredentials(session), true, "fichier illisible");
+  write(JSON.stringify({ sessionId: "s1", entrypoint: "cli" }));
+  assert.equal(renewsCredentials(session), true);
+  write(JSON.stringify({ sessionId: "autre", entrypoint: "claude-desktop" }));
+  assert.equal(renewsCredentials(session), true, "PID réutilisé");
+  write(JSON.stringify({ sessionId: "s1", entrypoint: "claude-desktop" }));
+  assert.equal(renewsCredentials(session), false);
 });

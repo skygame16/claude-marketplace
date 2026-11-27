@@ -36878,9 +36878,10 @@ ${notes.slice(-3).map((note) => note.slice(0, 300)).join("\n")}
 }
 
 // src/worktree.ts
-import { spawnSync as spawnSync2 } from "node:child_process";
+import { execFile, spawnSync as spawnSync2 } from "node:child_process";
 import fs2 from "node:fs";
 import path3 from "node:path";
+import { promisify } from "node:util";
 var ORCH_DIR = ".codex-orch";
 var IDENT_NAME = "codex-orch";
 var IDENT_EMAIL = "codex-orch@localhost";
@@ -37055,6 +37056,7 @@ function removeWorktree(root, wt, branch) {
     }
   }
 }
+var execFileAsync = promisify(execFile);
 
 // src/projects.ts
 import { execFileSync } from "node:child_process";
@@ -37551,6 +37553,13 @@ function closeReason(job, reason, wasActive = false) {
     } catch {
     }
   }
+  if (!into.length) {
+    try {
+      const tip = git(job.repoRoot, ["rev-parse", "--verify", "-q", job.branch], true);
+      if (tip && tip !== job.headCommit && git(job.repoRoot, ["merge-base", tip, job.baseCommit], true) !== tip) into = branchesContaining(job.repoRoot, tip, job.baseBranch);
+    } catch {
+    }
+  }
   if (into.length) return { state: "merged", reason: `Int\xE9gr\xE9e hors codex_merge, dans ${into.slice(0, 3).join(", ")}${into.length > 3 ? "\u2026" : ""}` };
   if (job.headCommit && job.headCommit !== job.baseCommit) {
     try {
@@ -37561,7 +37570,21 @@ function closeReason(job, reason, wasActive = false) {
   const given = reason?.trim().slice(0, 300);
   return { state: "discarded", reason: given || (wasActive ? "Arr\xEAt\xE9e pendant l'ex\xE9cution, sans raison donn\xE9e" : job.error?.slice(0, 300) || `Abandonn\xE9e sans raison donn\xE9e (\xE9tat : ${job.state})`) };
 }
-async function discardJob(cfg, id, reason) {
+function prLink(value) {
+  let url2;
+  try {
+    url2 = new URL(value.trim());
+  } catch {
+    throw new Error("pr_url invalide : URL compl\xE8te attendue (https://\u2026).");
+  }
+  if (!["https:", "http:"].includes(url2.protocol) || url2.username || url2.password || url2.href.length > 500) {
+    throw new Error("pr_url invalide : lien http(s) sans identifiants, 500 caract\xE8res au plus.");
+  }
+  return url2.href;
+}
+async function discardJob(cfg, id, reason, opts = {}) {
+  if (opts.prUrl !== void 0 && !opts.integrated) throw new Error("pr_url exige integrated: true.");
+  const prUrl = opts.prUrl === void 0 ? void 0 : prLink(opts.prUrl);
   const dir = jobDir(cfg, id);
   let job = loadJob(cfg, id);
   const wasActive = ACTIVE.includes(job.state);
@@ -37570,11 +37593,12 @@ async function discardJob(cfg, id, reason) {
     job = await waitForState(cfg, id, ["cancelled", "done", "failed", "timeout", "quota"], 2e4);
     if (ACTIVE.includes(job.state)) throw new Error(`Impossible d'arr\xEAter le job ${id} ; r\xE9essayez.`);
   }
-  const close = closeReason(job, reason, wasActive);
+  const close = opts.integrated ? { state: "merged", reason: reason?.trim().slice(0, 300) || "Int\xE9gr\xE9e par PR, hors codex_merge" } : closeReason(job, reason, wasActive);
   removeWorktree(job.repoRoot, job.worktree, job.branch);
   return updateJob(dir, (fresh) => {
     fresh.state = close.state;
     fresh.closeReason = close.reason;
+    if (prUrl) fresh.prUrl = prUrl;
   });
 }
 async function waitJobs(cfg, ids, opts) {
@@ -37770,12 +37794,12 @@ function startFix(cfg, id, reportPath, opts = {}) {
 }
 
 // src/runtime.ts
-import { execFile, spawn as spawn4 } from "node:child_process";
+import { execFile as execFile2, spawn as spawn4 } from "node:child_process";
 import crypto3 from "node:crypto";
 import fs11 from "node:fs";
 import path12 from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
-import { promisify } from "node:util";
+import { promisify as promisify2 } from "node:util";
 
 // src/dashboard-launch.ts
 import { spawn as spawn3 } from "node:child_process";
@@ -37875,7 +37899,8 @@ async function ensureDashboard(cfg) {
 
 // src/runtime.ts
 var TASK_NAME = "codex-orch-dashboard";
-var execute = promisify(execFile);
+var WATCH_TASK_NAME = `${TASK_NAME}-watch`;
+var execute = promisify2(execFile2);
 var SHORTCUT_NAME = `${TASK_NAME}.lnk`;
 function startupShortcut(opts) {
   const dir = opts.startupDir ?? path12.join(process.env.APPDATA ?? "", "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
@@ -37892,9 +37917,9 @@ async function createShortcutPs(file2, target, args) {
 function scheduler(opts) {
   return (args) => opts.execute ? opts.execute("schtasks", args) : execute("schtasks", args, { windowsHide: true, encoding: "utf8", timeout: 1e4 });
 }
-async function taskExists(opts) {
+async function taskExists(opts, name = TASK_NAME) {
   try {
-    await scheduler(opts)(["/query", "/tn", TASK_NAME]);
+    await scheduler(opts)(["/query", "/tn", name]);
     return true;
   } catch {
     return false;
@@ -38010,9 +38035,14 @@ async function serviceTask(action, cfg, opts = {}) {
       if (!fs11.existsSync(lnk)) throw new Error("T\xE2che planifi\xE9e refus\xE9e et raccourci de d\xE9marrage non cr\xE9\xE9");
       (opts.launch ?? launchDashboard)(cfg);
     }
+    try {
+      await run(["/create", "/tn", WATCH_TASK_NAME, "/sc", "minute", "/mo", "5", "/rl", "limited", "/f", "/tr", `conhost.exe ${args}`]);
+    } catch {
+    }
   } else if (action === "uninstall") {
     try {
       fs11.rmSync(startupShortcut(opts), { force: true });
+      if (await taskExists(opts, WATCH_TASK_NAME)) await run(["/delete", "/tn", WATCH_TASK_NAME, "/f"]);
       if (await taskExists(opts)) await run(["/delete", "/tn", TASK_NAME, "/f"]);
     } finally {
       const info2 = readState(cfg);
@@ -38023,6 +38053,7 @@ async function serviceTask(action, cfg, opts = {}) {
   const config2 = loadDashboardConfig(cfg);
   return {
     taskPresent: await taskExists(opts),
+    watchTask: await taskExists(opts, WATCH_TASK_NAME),
     startupShortcut: fs11.existsSync(startupShortcut(opts)),
     healthy: !!info && await healthy(info),
     version: info?.version ?? pluginVersion(path12.dirname(dashboard)),
@@ -38186,9 +38217,9 @@ async function checkAll(cfg, probe) {
 import fs13 from "node:fs";
 import os4 from "node:os";
 import path14 from "node:path";
-import { execFile as execFile2 } from "node:child_process";
-import { promisify as promisify2 } from "node:util";
-var execute2 = promisify2(execFile2);
+import { execFile as execFile3 } from "node:child_process";
+import { promisify as promisify3 } from "node:util";
+var execute2 = promisify3(execFile3);
 var nullableString = (v) => typeof v === "string" ? v : null;
 var safeId = (id) => /^[a-z0-9_-]+$/i.test(id);
 function directories(dir) {
@@ -38677,8 +38708,8 @@ function toolMerge(cfg, a) {
   return budget(cfg, r.ok ? r.message : `Fusion refus\xE9e : ${r.message}`);
 }
 async function toolDiscard(cfg, a) {
-  const job = await discardJob(cfg, a.job_id, a.reason);
-  return budget(cfg, `Job ${job.id} ${job.state === "merged" ? "marqu\xE9 fusionn\xE9" : "abandonn\xE9"} (${job.closeReason}) : worktree et branche ${job.branch} supprim\xE9s.`);
+  const job = await discardJob(cfg, a.job_id, a.reason, { integrated: a.integrated, prUrl: a.pr_url });
+  return budget(cfg, `Job ${job.id} ${job.state === "merged" ? "marqu\xE9 fusionn\xE9" : "abandonn\xE9"} (${job.closeReason}${job.prUrl ? `, ${job.prUrl}` : ""}) : worktree et branche ${job.branch} supprim\xE9s.`);
 }
 async function toolDashboard(cfg, a) {
   const { info, reused } = await ensureDashboard(cfg);
@@ -38828,8 +38859,13 @@ function buildServer(cfg) {
   s.registerTool(
     "codex_discard",
     {
-      description: "Cl\xF4t un job sans codex_merge : arr\xEAte Codex si besoin, supprime le worktree et la branche. Si le commit du job est d\xE9j\xE0 dans une autre branche (fusion par PR ou manuelle), le job est marqu\xE9 fusionn\xE9 au lieu d'abandonn\xE9.",
-      inputSchema: { job_id: jobId, reason: external_exports.string().max(300).optional().describe("Pourquoi le job est abandonn\xE9, en une phrase : affich\xE9 dans le tableau de bord") }
+      description: "Cl\xF4t un job sans codex_merge : arr\xEAte Codex si besoin, supprime le worktree et la branche. integrated=true : travail livr\xE9 par PR (squash, retouches) \u2192 marqu\xE9 fusionn\xE9, avec la raison et pr_url. Sinon fusionn\xE9 seulement si git retrouve le commit ou son contenu dans une branche, abandonn\xE9 autrement.",
+      inputSchema: {
+        job_id: jobId,
+        reason: external_exports.string().max(300).optional().describe("Raison de la cl\xF4ture, en une phrase : affich\xE9e dans le tableau de bord"),
+        integrated: external_exports.boolean().optional().describe("true si le travail du job a \xE9t\xE9 int\xE9gr\xE9 par une PR : force l'\xE9tat fusionn\xE9"),
+        pr_url: external_exports.string().max(500).optional().describe("Lien http(s) de la PR (avec integrated=true)")
+      }
     },
     wrap((a) => toolDiscard(cfg, a))
   );

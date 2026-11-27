@@ -1,4 +1,4 @@
-﻿{
+{
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "skygame16-marketplace",
   "owner": {
@@ -13,7 +13,7 @@
       "name": "codex-orch",
       "source": "./plugins/codex-orch",
       "description": "Claude planifie et valide, Codex (login ChatGPT) écrit le code dans un git worktree isolé. Tableau de bord web inclus.",
-      "version": "0.14.5"
+      "version": "0.14.8"
     },
     {
       "name": "exemple",

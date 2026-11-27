@@ -6,10 +6,12 @@ import type { Config } from "./config.ts";
 import type { LimitWindow, LimitsSnapshot } from "./usage.ts";
 import { writeJsonAtomic, writeNewestSnapshot } from "./atomic-file.ts";
 
-export function readClaudeUsageStatus(home: string): { status: string; message: string } | undefined {
-  let claudeUsageStatus: { status: string; message: string } | undefined;
+const STATUS_FILE = "claude-usage-status.json";
+
+export function readClaudeUsageStatus(home: string): { status: string; message: string; loginExpiresAt?: number } | undefined {
+  let claudeUsageStatus: { status: string; message: string; loginExpiresAt?: number } | undefined;
   try {
-    const value = JSON.parse(fs.readFileSync(path.join(home, "claude-usage-status.json"), "utf8"));
+    const value = JSON.parse(fs.readFileSync(path.join(home, STATUS_FILE), "utf8"));
     // Ne jamais relayer un texte arbitraire ou des champs supplémentaires depuis le fichier.
     const messages: Record<string, string> = {
       ok: "Relevé direct à jour", error: "Relevé Claude impossible",
@@ -18,7 +20,10 @@ export function readClaudeUsageStatus(home: string): { status: string; message: 
       expired: "Connexion Claude expirée : relancez claude auth login",
     };
     if (typeof value?.status === "string" && Object.hasOwn(messages, value.status)) {
-      claudeUsageStatus = { status: value.status, message: messages[value.status] };
+      claudeUsageStatus = {
+        status: value.status, message: messages[value.status],
+        ...(Number.isFinite(value.loginExpiresAt) ? { loginExpiresAt: value.loginExpiresAt } : {}),
+      };
     }
   } catch { /* statut facultatif */ }
   return claudeUsageStatus;
@@ -34,6 +39,22 @@ const failedRefreshes = new Map<string, number>();
 /** Après un HTTP 429 : aucune requête avant cette date (au moins 10 min, ou Retry-After). */
 const throttledUntil = new Map<string, number>();
 const THROTTLE_MIN_MS = 10 * 60_000;
+const RESTORED_THROTTLE_MAX_MS = 2 * 60 * 60_000;
+
+/** Réservé aux tests : simule la perte des pauses en mémoire au redémarrage. */
+export function clearClaudeUsageThrottlesForTest(): void {
+  throttledUntil.clear();
+}
+
+function restoreThrottle(statusFile: string, now: number): number | undefined {
+  try {
+    const until = JSON.parse(fs.readFileSync(statusFile, "utf8"))?.throttledUntil;
+    if (typeof until === "number" && Number.isFinite(until) && until > now) {
+      return Math.min(until, now + RESTORED_THROTTLE_MAX_MS);
+    }
+  } catch { /* statut facultatif */ }
+  return undefined;
+}
 
 export type ClaudeUsageStatus = "ok" | "no-credentials" | "expired" | "error" | "throttled";
 export interface ClaudeUsageOptions {
@@ -175,13 +196,27 @@ function limit(value: unknown, windowMinutes: number): LimitWindow | null {
 async function poll(cfg: Pick<Config, "home">, opts: ClaudeUsageOptions, signal?: AbortSignal): Promise<ClaudeUsageStatus> {
   const now = opts.now ?? Date.now;
   // Date du début du relevé : une status line reçue pendant le réseau reste prioritaire.
-  const observedAt = new Date(now()).toISOString();
+  const startedAt = now();
+  const observedAt = new Date(startedAt).toISOString();
   const file = path.resolve(opts.credentialsPath ?? process.env.CODEX_ORCH_CLAUDE_CREDENTIALS ?? path.join(os.homedir(), ".claude", ".credentials.json"));
-  const finish = async (status: ClaudeUsageStatus, message: string): Promise<ClaudeUsageStatus> => {
+  const statusFile = path.join(cfg.home, STATUS_FILE);
+  const pause = throttledUntil.get(file) ?? restoreThrottle(statusFile, startedAt);
+  if (pause !== undefined && startedAt < pause) {
+    throttledUntil.set(file, pause);
+    return "throttled";
+  }
+  // Fin de la connexion (date seule) : après elle, seul `claude auth login` peut la rétablir.
+  let loginExpiresAt: unknown;
+  const finish = async (status: ClaudeUsageStatus, message: string, until?: number): Promise<ClaudeUsageStatus> => {
     if (signal?.aborted) return status;
     try {
       fs.mkdirSync(cfg.home, { recursive: true });
-      writeJsonAtomic(path.join(cfg.home, "claude-usage-status.json"), { status, at: new Date(now()).toISOString(), message }, { mode: 0o600 });
+      writeJsonAtomic(statusFile, {
+        status, at: new Date(now()).toISOString(), message,
+        ...(typeof loginExpiresAt === "number" && loginExpiresAt > 0 ? { loginExpiresAt } : {}),
+        ...(until !== undefined ? { throttledUntil: until } : {}),
+      }, { mode: 0o600 });
+      if (until === undefined) throttledUntil.delete(file);
       return status;
     } catch { return "error"; }
   };
@@ -190,6 +225,7 @@ async function poll(cfg: Pick<Config, "home">, opts: ClaudeUsageOptions, signal?
     // Aucun quota ni identifiant écrit si la connexion manque ; seul le statut public est publié.
     if (!initial) return finish("no-credentials", "Connexion Claude absente : lancez claude auth login dans un terminal");
     let oauth = initial.oauth;
+    loginExpiresAt = oauth.refreshTokenExpiresAt;
     let refreshed = false;
     const leaveToClaude = async () => (await opts.claudeRunning?.().catch(() => true)) === true;
     const waiting = "Jeton bientôt expiré : la session Claude ouverte le renouvellera";
@@ -202,10 +238,9 @@ async function poll(cfg: Pick<Config, "home">, opts: ClaudeUsageOptions, signal?
         const result = await refresh(file, oauth, opts, signal);
         if (!("oauth" in result)) return finish("expired", result.message);
         oauth = result.oauth;
+        loginExpiresAt = oauth.refreshTokenExpiresAt;
       }
     }
-    const pause = throttledUntil.get(file);
-    if (pause !== undefined && now() < pause) return "throttled";
     const usage = () => (opts.fetch ?? globalThis.fetch)(opts.fetch ? opts.usageUrl ?? USAGE_URL : USAGE_URL, {
       method: "GET", redirect: "error", signal: requestSignal(signal),
       headers: { authorization: `Bearer ${oauth.accessToken}`, "anthropic-beta": "oauth-2025-04-20", "user-agent": "codex-orch-usage" },
@@ -217,15 +252,17 @@ async function poll(cfg: Pick<Config, "home">, opts: ClaudeUsageOptions, signal?
       const result = await refresh(file, oauth, opts, signal);
       if (!("oauth" in result)) return finish("expired", result.message);
       oauth = result.oauth;
+      loginExpiresAt = oauth.refreshTokenExpiresAt;
       response = await usage();
     }
     if (response.status === 401) return finish("expired", "Connexion Claude expirée : relancez claude auth login");
     if (response.status === 429) {
       const retryAfter = Number(response.headers?.get?.("retry-after"));
-      throttledUntil.set(file, now() + Math.max(THROTTLE_MIN_MS, Number.isFinite(retryAfter) ? retryAfter * 1000 : 0));
-      return finish("throttled", "Relevé Claude limité par Anthropic");
+      const retryAfterMs = retryAfter * 1000;
+      const until = now() + Math.max(THROTTLE_MIN_MS, Number.isFinite(retryAfterMs) ? retryAfterMs : 0);
+      throttledUntil.set(file, until);
+      return finish("throttled", "Relevé Claude limité par Anthropic", until);
     }
-    throttledUntil.delete(file);
     if (response.status !== 200) return finish("error", `Relevé impossible (HTTP ${response.status})`);
     const data: unknown = await response.json();
     if (!record(data)) return finish("error", "Réponse de quotas invalide");

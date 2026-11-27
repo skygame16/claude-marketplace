@@ -7,7 +7,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig, type Config } from "../src/config.ts";
 import * as jobs from "../src/jobs.ts";
-import { settleIntegratedJobs } from "../src/job-lifecycle.ts";
+import { closeReason, settleIntegratedJobs } from "../src/job-lifecycle.ts";
+import { jobDetailView } from "../src/job-view.ts";
 import { projectOf } from "../src/projects.ts";
 import { summaryText, diffText, estimateTokens } from "../src/summarize.ts";
 import { toolFix, toolResult } from "../src/tools.ts";
@@ -426,7 +427,7 @@ test("tâche intégrée par PR en squash : réglée automatiquement, sauf worktr
   g(repo, "merge", "--squash", done.branch);
   g(repo, "commit", "-qm", "squash PR");
   fs.writeFileSync(path.join(other.worktree, "brouillon.txt"), "non commité");
-  const settled = settleIntegratedJobs(cfg);
+  const settled = await settleIntegratedJobs(cfg);
   assert.ok(settled.includes(done.id));
   assert.ok(!settled.includes(other.id), "worktree modifié : laissé à Claude");
   const after = jobs.loadJob(cfg, done.id);
@@ -434,7 +435,106 @@ test("tâche intégrée par PR en squash : réglée automatiquement, sauf worktr
   assert.match(after.closeReason ?? "", /déjà dans main/);
   assert.equal(fs.existsSync(done.worktree), false);
   assert.equal(jobs.loadJob(cfg, other.id).state, "done");
-  assert.deepEqual(settleIntegratedJobs(cfg), [], "main inchangée : pas de nouveau passage");
+  assert.deepEqual(await settleIntegratedJobs(cfg), [], "main inchangée : pas de nouveau passage");
   fs.rmSync(path.join(other.worktree, "brouillon.txt"));
   await jobs.discardJob(cfg, other.id, "test");
+});
+
+test("clôture integrated : fusionnée avec raison et PR, même sans trace git ; job actif annulé puis clos", async () => {
+  const repo = makeRepo();
+  setMode("success", "a.txt=x");
+  const started = jobs.startImplement(cfg, { spec_path: ".codex-orch/specs/feat.md", workdir: repo });
+  const done = await jobs.waitForState(cfg, started.id, DONE, 20_000);
+  assert.equal(done.state, "done", done.error ?? "");
+  // Garde-fous avant tout effet : lien refusé, job intact.
+  await assert.rejects(jobs.discardJob(cfg, done.id, "x", { prUrl: "https://github.com/o/r/pull/1" }), /exige integrated/);
+  for (const bad of ["javascript:alert(1)", "https://user:pw@github.com/o/r/pull/1", "pas une url"]) {
+    await assert.rejects(jobs.discardJob(cfg, done.id, "x", { integrated: true, prUrl: bad }), /pr_url invalide/);
+  }
+  assert.equal(jobs.loadJob(cfg, done.id).state, "done");
+  assert.ok(fs.existsSync(done.worktree));
+  // Rien dans main : sans le drapeau, ce job serait abandonné.
+  assert.equal(closeReason(done).state, "discarded");
+  const closed = await jobs.discardJob(cfg, done.id, "  Livrée par la PR #80 (squash)  ", { integrated: true, prUrl: "https://github.com/o/r/pull/80" });
+  assert.equal(closed.state, "merged");
+  assert.equal(closed.closeReason, "Livrée par la PR #80 (squash)");
+  assert.equal(closed.prUrl, "https://github.com/o/r/pull/80");
+  assert.equal(fs.existsSync(done.worktree), false);
+  assert.equal(jobDetailView(cfg, done.id, [])?.prUrl, "https://github.com/o/r/pull/80");
+
+  setMode("hang");
+  const running = jobs.startImplement(cfg, { spec_path: ".codex-orch/specs/feat.md", workdir: repo });
+  await jobs.waitForState(cfg, running.id, ["running"], 10_000);
+  const stopped = await jobs.discardJob(cfg, running.id, undefined, { integrated: true });
+  assert.equal(stopped.state, "merged");
+  assert.equal(stopped.closeReason, "Intégrée par PR, hors codex_merge");
+  assert.equal(stopped.prUrl, undefined);
+});
+
+test("branche de la tâche réécrite par Claude puis fusionnée : réglée automatiquement", async () => {
+  const repo = makeRepo();
+  setMode("success", "a.txt=x");
+  const started = jobs.startImplement(cfg, { spec_path: ".codex-orch/specs/feat.md", workdir: repo });
+  const done = await jobs.waitForState(cfg, started.id, DONE, 20_000);
+  assert.equal(done.state, "done", done.error ?? "");
+  // Commit retravaillé (autre contenu) à la place de celui de Codex, puis fusionné dans main.
+  g(done.worktree, "reset", "-q", "--soft", done.baseCommit);
+  fs.writeFileSync(path.join(done.worktree, "a.txt"), "retravaillé");
+  g(done.worktree, "add", "-A");
+  g(done.worktree, "commit", "-qm", "feat: version PR");
+  g(repo, "merge", "-q", "--ff-only", done.branch);
+  assert.ok((await settleIntegratedJobs(cfg)).includes(done.id));
+  const after = jobs.loadJob(cfg, done.id);
+  assert.equal(after.state, "merged");
+  assert.match(after.closeReason ?? "", /dans main/);
+});
+
+test("deux appels simultanés ne règlent chaque tâche intégrée qu'une fois", async () => {
+  const repo = makeRepo();
+  const integrated: jobs.Job[] = [];
+  for (const file of ["a.txt", "b.txt"]) {
+    setMode("success", `${file}=x`);
+    const started = jobs.startImplement(cfg, { spec_path: ".codex-orch/specs/feat.md", workdir: repo });
+    const done = await jobs.waitForState(cfg, started.id, DONE, 20_000);
+    assert.equal(done.state, "done", done.error ?? "");
+    g(repo, "merge", "-q", "--ff-only", done.branch);
+    integrated.push(done);
+  }
+
+  const first = settleIntegratedJobs(cfg);
+  const second = settleIntegratedJobs(cfg);
+  const [settled, skipped] = await Promise.all([first, second]);
+  assert.deepEqual(skipped, []);
+  assert.deepEqual(settled.sort(), integrated.map((job) => job.id).sort());
+  for (const job of integrated) {
+    assert.equal(jobs.loadJob(cfg, job.id).state, "merged");
+    assert.equal(fs.existsSync(job.worktree), false);
+  }
+});
+
+test("la boucle d'événements tourne pendant la suppression d'un worktree", async () => {
+  const repo = makeRepo();
+  setMode("success", "a.txt=x");
+  const started = jobs.startImplement(cfg, { spec_path: ".codex-orch/specs/feat.md", workdir: repo });
+  const done = await jobs.waitForState(cfg, started.id, DONE, 20_000);
+  assert.equal(done.state, "done", done.error ?? "");
+  g(repo, "merge", "-q", "--ff-only", done.branch);
+
+  fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "\n/build/\n");
+  const build = path.join(done.worktree, "build");
+  fs.mkdirSync(build);
+  for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(build, `${i}.txt`), "x");
+
+  let immediateRan = false;
+  const immediate = new Promise<void>((resolve) => setImmediate(() => {
+    immediateRan = true;
+    resolve();
+  }));
+  try {
+    assert.ok((await settleIntegratedJobs(cfg)).includes(done.id));
+    assert.equal(immediateRan, true);
+    assert.equal(fs.existsSync(done.worktree), false);
+  } finally {
+    await immediate;
+  }
 });
