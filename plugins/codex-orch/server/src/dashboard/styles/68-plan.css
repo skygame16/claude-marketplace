@@ -1,0 +1,97 @@
+/* 68-plan: plan controls, branches, tasks and checkpoints. */
+.plan-picker { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); margin: var(--space-16) 0; }
+.plan-picker select {
+  min-width: 0; max-width: 100%; min-height: 44px; padding: var(--space-8) var(--space-12);
+  border: var(--hairline); border-radius: var(--radius-control); background: var(--opaque); color: var(--text);
+  font: inherit;
+}
+.plan-filters, .plan-dependencies { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.plan-filters .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+#planPanel :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.plan-tree { max-width: 100%; overflow-x: auto; padding: var(--space-8); }
+.plan-organigram { overflow-wrap: anywhere; }
+.plan-root, .plan-phase-heading, .plan-card, .plan-checkpoint, .plan-phase-empty {
+  border: var(--hairline); border-radius: var(--radius); background: var(--panel);
+}
+.plan-root, .plan-phase-heading, .plan-checkpoint, .plan-phase-empty summary { padding: var(--space-12); }
+.plan-root h3, .plan-root p, .plan-phase h4, .plan-checkpoint h5 { margin: 0 0 var(--space-4); }
+.plan-root time, .plan-progress, .plan-blocked-reason, .plan-phase-empty summary > span {
+  color: var(--muted); font-size: var(--text-small);
+}
+.plan-progress { display: grid; gap: var(--space-4); margin-top: var(--space-8); }
+.plan-progress progress { width: 100%; height: var(--space-8); accent-color: var(--ok); }
+.plan-phases, .plan-tasks, .plan-checkpoints { list-style: none; margin: 0; padding: 0; }
+.plan-phase { min-width: 0; }
+.plan-phase-empty summary { cursor: pointer; }
+.plan-phase-empty summary > span { display: block; }
+.plan-tasks, .plan-checkpoints {
+  display: grid; gap: var(--space-8); margin-left: var(--space-8); padding: var(--space-8) 0 0 var(--space-12);
+  border-left: 1px solid var(--border-hover);
+}
+.plan-card, .plan-checkpoint { position: relative; min-width: 0; }
+.plan-card::before, .plan-checkpoint::before {
+  content: ""; position: absolute; top: var(--space-16); right: 100%; width: var(--space-12);
+  border-top: 1px solid var(--border-hover);
+}
+.plan-task-face {
+  display: grid; justify-items: start; gap: var(--space-4); width: 100%; min-height: 44px;
+  padding: var(--space-8); border: 0; border-radius: var(--radius-control); background: transparent;
+  color: inherit; text-align: left; font: inherit; overflow-wrap: anywhere;
+}
+button.plan-task-face { cursor: pointer; }
+button.plan-task-face:hover { background: var(--accent-soft); }
+.plan-task-id, .plan-size, .plan-job { font: var(--text-label)/1.5 var(--mono); }
+.plan-task-id { color: var(--muted); }
+.plan-size, .plan-job { display: inline-block; border-radius: var(--radius-control); padding: 0 var(--space-4); background: var(--panel-2); }
+.plan-status { font-size: var(--text-small); color: var(--muted); }
+.plan-status[data-plan-status="doing"] { color: var(--info); }
+.plan-status[data-plan-status="done"] { color: var(--ok); }
+.plan-status[data-plan-status="blocked"] { color: var(--warn); }
+.plan-blocked { border: 2px dashed var(--warn); }
+.plan-dependencies { padding: 0 var(--space-8) var(--space-8); }
+.plan-dependency {
+  display: inline-flex; align-items: center; min-width: 0; padding: var(--space-4) var(--space-8);
+  border: var(--hairline); border-radius: var(--radius-pill); color: var(--muted);
+  background: var(--panel-2); font: var(--text-label)/1.5 var(--font-body); overflow-wrap: anywhere;
+}
+button.plan-dependency { cursor: pointer; color: var(--accent); }
+.plan-checkpoint h5 { font-size: var(--text-small); }
+.plan-checkpoint h5 > span { color: var(--accent); }
+.plan-checkpoint ul { margin: 0; padding-left: var(--space-16); font-size: var(--text-small); }
+.plan-highlight { outline: 2px solid var(--accent); background: var(--accent-soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .plan-card { transition: background-color var(--motion) var(--ease); }
+}
+@media (min-width: 768px) {
+  .plan-organigram { width: max-content; min-width: 100%; }
+  .plan-root { position: relative; width: 18rem; margin-inline: auto; }
+  .plan-root:has(+ .plan-phases)::after {
+    content: ""; position: absolute; top: 100%; left: 50%; height: var(--space-16);
+    border-left: 1px solid var(--border-hover);
+  }
+  .plan-phases { display: grid; justify-content: center; grid-auto-flow: column; grid-auto-columns: 18rem; padding-top: var(--space-16); }
+  .plan-phase { position: relative; padding: var(--space-16) var(--space-8) 0; }
+  .plan-phase::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; border-top: 1px solid var(--border-hover);
+  }
+  .plan-phase:first-child::before { left: 50%; }
+  .plan-phase:last-child::before { right: 50%; }
+  .plan-phase::after {
+    content: ""; position: absolute; top: 0; left: 50%; height: var(--space-16); border-left: 1px solid var(--border-hover);
+  }
+}
+@media (max-width: 767px) {
+  .plan-tree { overflow-x: visible; }
+  .plan-phases {
+    display: grid; gap: var(--space-16); margin-left: var(--space-8); padding: var(--space-16) 0 0 var(--space-12);
+    border-left: 1px solid var(--border-hover);
+  }
+  .plan-phase { position: relative; }
+  .plan-phase::before {
+    content: ""; position: absolute; top: var(--space-16); right: 100%; width: var(--space-12);
+    border-top: 1px solid var(--border-hover);
+  }
+}
+@media (max-width: 1099px) {
+  #planPanel button, .plan-phase-empty summary { min-height: 44px; }
+}

@@ -128,7 +128,10 @@ function navigationFromHash() {
     const nextToken = readToken();
     if (nextToken && nextToken !== token) { location.reload(); return; }
   }
-  navigate(navigationHash(), {persist:false});
+  const next = navigationHash();
+  const samePlanTab = currentTab === "plan" && next.tab === "plan";
+  navigate(next, {persist:false});
+  if (samePlanTab) refreshPlan();
 }
 globalThis.addEventListener?.("hashchange", navigationFromHash);
 globalThis.addEventListener?.("popstate", navigationFromHash);

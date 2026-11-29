@@ -17,7 +17,12 @@ let repo: string;
 let server: http.Server;
 let base: string;
 let api: Awaited<ReturnType<typeof setupDashboard>>["api"];
-before(async () => { ({ cfg, repo, server, base, api } = await setupDashboard()); });
+before(async () => {
+  ({ cfg, repo, server, base, api } = await setupDashboard());
+  // La préparation des worktrees peut laisser une connexion fetch inactive entre deux requêtes.
+  // La fixture ferme ses connexions à la fin du fichier, sans expiration pendant les tests.
+  server.keepAliveTimeout = 0;
+});
 after(() => server?.close());
 import { assembleDashboard } from "../src/dashboard/assemble.mjs";
 import { createHash } from "node:crypto";

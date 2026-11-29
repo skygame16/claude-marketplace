@@ -13,9 +13,11 @@ test("dashboard : structure préservée depuis 0.9.2, JavaScript assemblé valid
   // Header, tabs and the live layout evolve; preserve the other panels exactly.
   const structure = (page: string) => page.slice(page.indexOf("<body>"))
     .replace(/<script>[\s\S]*?<\/script>/, "<script></script>")
+    .replace(/^  <button [^\r\n]*id="planTab"[^\r\n]*<\/button>\r?\n/m, "")
     .replace(/<header>[\s\S]*?<\/nav>/, "<!-- app controls -->")
     .replace(/<div id="livePanel"[\s\S]*?<main /, "<!-- live layout --><main ")
     .replace(/  <section class="view-panel" id="imagesPanel"[\s\S]*?<\/section>\r?\n/, "")
+    .replace(/  <section class="view-panel" id="planPanel"[^\r\n]*<\/section>\r?\n/, "")
     .replace(/<dialog id="imageViewer"[\s\S]*?<\/dialog>\r?\n/, "")
     .replace(/  <div class="detail-resizer"[^>]*><\/div>\r?\n/, "")
     .replace(/>[^<]*</g, "><");

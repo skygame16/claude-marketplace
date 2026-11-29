@@ -24,6 +24,7 @@ import { statusLine } from "./summarize.ts";
 import { loadDashboardConfig, pluginVersion } from "./dashboard-launch.ts";
 import { readClaudeUsageStatus } from "./claude-usage.ts";
 import { listImageThreads, readImage } from "./images.ts";
+import { planDetailView, plansView } from "./plans.ts";
 import { renameProject } from "./projects.ts";
 
 export { loadDashboardConfig, pluginVersion, stateFile, mainScript, readState, healthy, openBrowser, ensureDashboard } from "./dashboard-launch.ts";
@@ -209,6 +210,18 @@ export function createDashboardServer(cfg: Config, opts: ServerOptions): http.Se
           const matches = req.headers["if-none-match"]?.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag || tag.trim() === "*");
           return send(res, matches ? 304 : 200, matches ? "" : image.data, image.type, "private, max-age=3600");
         } catch { return send(res, 404, { error: "Image introuvable" }); }
+      }
+      if (req.method === "GET" && url.pathname === "/api/plans") {
+        return send(res, 200, plansView(cfg, await listClaudeSessions(cfg.home)));
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/plans/")) {
+        const encoded = url.pathname.slice("/api/plans/".length);
+        if (!encoded || encoded.includes("/")) return send(res, 404, { error: "Projet introuvable" });
+        let key: string;
+        try { key = decodeURIComponent(encoded); }
+        catch { return send(res, 404, { error: "Projet introuvable" }); }
+        const detail = planDetailView(cfg, await listClaudeSessions(cfg.home), key);
+        return detail ? send(res, 200, detail) : send(res, 404, { error: "Projet introuvable" });
       }
       if (req.method === "GET" && url.pathname === "/api/overview") {
         const sessions = await listClaudeSessions(cfg.home);

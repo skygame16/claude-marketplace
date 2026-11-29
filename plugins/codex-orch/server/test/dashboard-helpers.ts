@@ -51,7 +51,10 @@ export async function setupDashboard() {
   return { cfg, repo, server, base, api };
 }
 
-export function dashboardClient(hostname = "localhost", options: { hash?: string; storedToken?: string; storageThrows?: boolean; offline?: boolean } = {}) {
+export function dashboardClient(hostname = "localhost", options: {
+  hash?: string; storedToken?: string; storageThrows?: boolean; offline?: boolean;
+  fetch?: (url: string, options: {headers: Record<string, string>}) => Promise<unknown>;
+} = {}) {
   const elements = new Map<string, any>();
   const events: Record<string, (event?: any) => void> = {};
   const stored = new Map<string, string>(options.storedToken ? [["codex-orch-token", options.storedToken]] : []);
@@ -59,7 +62,10 @@ export function dashboardClient(hostname = "localhost", options: { hash?: string
   const context = vm.createContext({
     intervals,
     location: { hostname, hash: options.hash ?? "#t=local-token" }, URLSearchParams,
-    addEventListener: (name: string, callback: any) => { events[name] = callback; }, events,
+    addEventListener: (name: string, callback: (event?: any) => void) => {
+      const previous = events[name];
+      events[name] = (event) => { previous?.(event); callback(event); };
+    }, events,
     navigator: { onLine: !options.offline },
     localStorage: { getItem: (key: string) => { if (options.storageThrows) throw Error("storage denied"); return stored.get(key); }, setItem: (key: string, value: string) => { if (options.storageThrows) throw Error("storage denied"); stored.set(key, value); } },
     sessionStorage: { getItem: () => null, setItem: () => {} },
@@ -76,7 +82,7 @@ export function dashboardClient(hostname = "localhost", options: { hash?: string
     },
     // Faits d’état calculés comme le fait le serveur (jobView), pour les tâches créées dans le test.
     withFacts: (value: any) => { for (const j of Array.isArray(value) ? value : [value]) j.facts = jobFacts(j); return value; },
-    fetch: () => new Promise(() => {}), setInterval: (callback: () => void, ms: number) => { intervals.set(ms, callback); return 0; }, setTimeout: () => 0, clearTimeout: () => {},
+    fetch: options.fetch ?? (() => new Promise(() => {})), setInterval: (callback: () => void, ms: number) => { intervals.set(ms, callback); return 0; }, setTimeout: () => 0, clearTimeout: () => {},
   });
   const now = new Date(2026, 10, 14, 11, 8).getTime();
   vm.runInContext(`const NativeDate = Date; Date = class extends NativeDate {

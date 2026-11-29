@@ -39,6 +39,7 @@ let historyFilter = null;
 const TABS = [
   {key:"direct", id:"liveTab", panel:"livePanel", label:"En direct", icon:"bolt"},
   {key:"historique", id:"historyTab", panel:"historyPanel", label:"Historique", icon:"clock"},
+  {key:"plan", id:"planTab", panel:"planPanel", label:"Plan", icon:"stack"},
   {key:"consommation", id:"consumptionTab", panel:"consumptionPanel", label:"Consommation", icon:"chart"},
   {key:"images", id:"imagesTab", panel:"imagesPanel", label:"Images", icon:"image"},
   {key:"quotas", id:"quotasTab", panel:"quotasPanel", label:"Quotas", icon:"layers"},
@@ -115,6 +116,9 @@ const icon = (name) => {
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m3 18 6-6 4 4 3-3 5 5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
+    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     orbit: '<ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-35 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(35 12 12)"/>',
     refresh: '<path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2"/>',
     stack: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',

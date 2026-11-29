@@ -37914,6 +37914,24 @@ async function createShortcutPs(file2, target, args) {
     env: { ...process.env, CO_LNK: file2, CO_TARGET: target, CO_ARGS: args }
   });
 }
+async function registerWatchTaskPs(name, node2, dashboard) {
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    $arguments = '--headless "{0}" "{1}" --service --watch' -f $env:CO_NODE, $env:CO_DASHBOARD
+    $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument $arguments
+    # Sans dur\xE9e, la r\xE9p\xE9tition est ind\xE9finie.
+    $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 5)
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -StartWhenAvailable
+    $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName $env:CO_TASK_NAME -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
+  `;
+  await execute("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+    windowsHide: true,
+    timeout: 15e3,
+    env: { ...process.env, CO_TASK_NAME: name, CO_NODE: node2, CO_DASHBOARD: dashboard }
+  });
+}
 function scheduler(opts) {
   return (args) => opts.execute ? opts.execute("schtasks", args) : execute("schtasks", args, { windowsHide: true, encoding: "utf8", timeout: 1e4 });
 }
@@ -38036,8 +38054,12 @@ async function serviceTask(action, cfg, opts = {}) {
       (opts.launch ?? launchDashboard)(cfg);
     }
     try {
-      await run(["/create", "/tn", WATCH_TASK_NAME, "/sc", "minute", "/mo", "5", "/rl", "limited", "/f", "/tr", `conhost.exe ${args}`]);
+      await (opts.registerWatchTask ?? registerWatchTaskPs)(WATCH_TASK_NAME, node2, dashboard);
     } catch {
+      try {
+        await run(["/create", "/tn", WATCH_TASK_NAME, "/sc", "minute", "/mo", "5", "/rl", "limited", "/f", "/tr", `conhost.exe ${args} --watch`]);
+      } catch {
+      }
     }
   } else if (action === "uninstall") {
     try {

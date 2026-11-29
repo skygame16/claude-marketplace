@@ -38,6 +38,7 @@
 <nav class="dashboard-tabs" id="dashboardTabs" role="tablist" aria-label="Vues du tableau de bord">
   <button class="btn" id="liveTab" role="tab" aria-selected="true" aria-controls="livePanel list" tabindex="0" data-tab="direct">En direct <span class="tab-count">0</span></button>
   <button class="btn" id="historyTab" role="tab" aria-selected="false" aria-controls="historyPanel" tabindex="-1" data-tab="historique">Historique 0</button>
+  <button class="btn" id="planTab" role="tab" aria-selected="false" aria-controls="planPanel" tabindex="-1" data-tab="plan">Plan</button>
   <button class="btn" id="consumptionTab" role="tab" aria-selected="false" aria-controls="consumptionPanel" tabindex="-1" data-tab="consommation">Consommation</button>
   <button class="btn" id="imagesTab" role="tab" aria-selected="false" aria-controls="imagesPanel" tabindex="-1" data-tab="images">Images</button>
   <button class="btn" id="quotasTab" role="tab" aria-selected="false" aria-controls="quotasPanel" tabindex="-1" data-tab="quotas">Quotas</button>
@@ -67,7 +68,33 @@
     <section class="consumption-card" aria-labelledby="consumptionProjectsTitle"><div class="section-heading"><h3 id="consumptionProjectsTitle">Par projet</h3><div class="segment-legend"><span><i class="segment-key"></i>Entrée hors cache</span><span><i class="segment-key cache"></i>Cache</span><span><i class="segment-key output"></i>Sortie</span></div></div><div id="consumptionProjects"></div></section>
     <div class="consumption-charts"><section class="consumption-card" aria-labelledby="consumptionDailyTitle"><h3 id="consumptionDailyTitle">Activité quotidienne</h3><p class="note" id="consumptionDailyScale"></p><div class="histogram" id="consumptionDaily"></div></section><section class="consumption-card" aria-labelledby="consumptionModelsTitle"><h3 id="consumptionModelsTitle">Par modèle</h3><div id="consumptionModels"></div></section></div>
   </section>
-  <section class="view-panel" id="imagesPanel" role="tabpanel" aria-labelledby="imagesTab" hidden><div class="page-heading"><h2>Images</h2></div><div id="imageLibrary"></div></section>
+  <section class="view-panel" id="planPanel" role="tabpanel" aria-labelledby="planTab" hidden><div class="page-heading"><h2>Plan</h2></div><div class="plan-picker" id="planPicker" hidden><label for="planProject">Projet</label><select id="planProject"></select></div><div id="planContent"></div></section>
+  <section class="view-panel" id="imagesPanel" role="tabpanel" aria-labelledby="imagesTab" hidden>
+    <div class="page-heading"><h2>Images</h2></div>
+    <div class="image-toolbar">
+      <label class="image-search" for="imageSearch">Recherche<input type="search" id="imageSearch" placeholder="Rechercher une image"></label>
+      <button type="button" class="btn" id="imageFiltersToggle" aria-expanded="false" aria-controls="imageFilters">Filtres</button>
+      <div id="imageFilters">
+        <label for="imageProject">Projet<select id="imageProject"><option value="">Tous</option></select></label>
+        <label for="imageConversation">Job ou conversation<select id="imageConversation"><option value="">Tous</option></select></label>
+        <label for="imageFormat">Format<select id="imageFormat"><option value="">Tous</option><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select></label>
+        <label for="imagePeriod">Période<select id="imagePeriod"><option value="">Tout</option><option value="today">Aujourd’hui</option><option value="7d">7 jours</option><option value="30d">30 jours</option></select></label>
+        <label for="imageOrientation">Orientation<select id="imageOrientation"><option value="">Toutes</option><option value="portrait">Portrait</option><option value="landscape">Paysage</option><option value="square">Carré</option></select></label>
+        <label for="imageSort">Tri<select id="imageSort"><option value="">Plus récentes</option><option value="old">Plus anciennes</option><option value="size">Plus lourdes</option></select></label>
+        <label for="imageGrouping">Regroupement<select id="imageGrouping"><option value="">Aucun</option><option value="day">Par jour</option><option value="project">Par projet</option><option value="thread">Par conversation</option></select></label>
+      </div>
+    </div>
+    <div class="image-toolbar-actions">
+      <p id="imageCount" aria-live="polite"></p>
+      <div id="imageDensity" role="group" aria-label="Densité de la grille">
+        <button type="button" class="btn" data-image-density="small" aria-pressed="false">Petite</button>
+        <button type="button" class="btn" data-image-density="medium" aria-pressed="true">Moyenne</button>
+        <button type="button" class="btn" data-image-density="large" aria-pressed="false">Grande</button>
+      </div>
+      <button type="button" class="btn" id="imageReset" disabled>Réinitialiser</button>
+    </div>
+    <div id="imageLibrary" aria-busy="true"></div>
+  </section>
   <section class="view-panel" id="quotasPanel" role="tabpanel" aria-labelledby="quotasTab" hidden>
     <div class="page-heading"><h2 id="quotaTitle">Quotas</h2><p>Vos limites d'usage, leur évolution et les prochaines réinitialisations.</p></div><div class="quota-grid" id="quotas"></div>
     <div class="overview-error" id="overviewError" role="status"></div>
@@ -79,7 +106,39 @@
   <section class="detail" id="detail" aria-label="Détail de la tâche" hidden></section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<dialog id="imageViewer" aria-label="Visionneuse"><div class="image-viewer-body"><img id="viewerImage" alt=""><p id="viewerCaption"></p><div class="image-viewer-actions"><button class="btn" id="imagePrevious">Précédent</button><button class="btn" id="imageNext">Suivant</button><button class="btn" id="imageJob">Ouvrir le job</button><button class="btn" id="imageClose">Fermer</button></div></div></dialog>
+<dialog id="imageViewer" aria-label="Visionneuse">
+  <div class="image-viewer-body">
+    <div class="image-viewer-header">
+      <div class="image-viewer-heading"><span id="viewerPosition" aria-live="polite"></span><strong id="viewerCaption"></strong></div>
+      <div class="image-viewer-actions">
+        <button type="button" class="btn btn--icon" id="imageInfo" aria-label="Informations" title="Informations" aria-expanded="false" aria-controls="viewerInfo"></button>
+        <button type="button" class="btn btn--icon" id="imageDownload" aria-label="Télécharger" title="Télécharger"></button>
+        <button type="button" class="btn btn--icon" id="imageCopy" aria-label="Copier" title="Copier" hidden></button>
+        <button type="button" class="btn btn--icon" id="imageClose" aria-label="Fermer" title="Fermer" autofocus></button>
+      </div>
+    </div>
+    <div class="image-viewer-content">
+      <div class="image-viewer-main">
+        <div id="viewerStage">
+          <img id="viewerImage" alt="" draggable="false" hidden>
+          <p id="viewerLoadStatus" role="status" hidden></p>
+          <button type="button" class="btn btn--icon" id="imagePrevious" aria-label="Image précédente" title="Précédente"></button>
+          <button type="button" class="btn btn--icon" id="imageNext" aria-label="Image suivante" title="Suivante"></button>
+        </div>
+        <div class="image-viewer-zoom">
+          <span id="viewerFeedback" role="status"></span>
+          <button type="button" class="btn" id="imageZoom" disabled>Ajusté</button>
+          <span id="viewerZoomLevel"></span>
+        </div>
+      </div>
+      <aside id="viewerInfo" aria-label="Informations sur l’image" hidden>
+        <dl id="viewerMetadata"></dl>
+        <button type="button" class="btn" id="imageJob" hidden>Ouvrir le job</button>
+      </aside>
+    </div>
+    <div id="viewerStrip" role="group" aria-label="Miniatures"></div>
+  </div>
+</dialog>
 <script>
 <!-- DASHBOARD_VENDOR -->
 <!-- DASHBOARD_SCRIPTS -->

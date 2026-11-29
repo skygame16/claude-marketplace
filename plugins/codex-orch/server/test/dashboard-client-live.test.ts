@@ -19,7 +19,7 @@ test("onglets : compteurs, sélection ARIA, clavier et jeton préservé", () => 
   assert.equal(run('new URLSearchParams(location.hash.slice(1)).get("t")'), "local-token");
   assert.equal(run('new URLSearchParams(location.hash.slice(1)).get("tab")'), "historique");
   run('$("dashboardTabs").listeners.keydown({key:"ArrowRight",preventDefault(){}})');
-  assert.equal(run('$("consumptionTab").attributes["aria-selected"]'), "true");
+  assert.equal(run('$("planTab").attributes["aria-selected"]'), "true");
   run('$("dashboardTabs").listeners.keydown({key:"End",preventDefault(){}})');
   assert.equal(run('$("legendTab").attributes["aria-selected"]'), "true");
   run('$("dashboardTabs").listeners.keydown({key:"ArrowRight",preventDefault(){}})');

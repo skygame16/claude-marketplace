@@ -708,19 +708,231 @@ button.project-chip { font-family: inherit; min-height: 44px; cursor: pointer; }
 .legend-column > h3 { margin: 0 0 var(--space-12); font-size: var(--text-card); font-family: var(--font-display); font-weight: 600; }
 .managed-legend { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-16); }
 .legend-column[data-actor="user"] .legend-card { border-color: var(--warn); }
-.image-group,.detail-images {border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px;background:var(--panel)}
-.image-group summary {cursor:pointer;overflow-wrap:anywhere}
-.image-group summary span {display:block;font-size:.85em;opacity:.7;margin-top:6px}
-.image-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));gap:12px;margin-top:16px}
-.image-thumb {min-width:0;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:inherit;cursor:pointer;text-align:left}
-.image-thumb img {width:100%;height:130px;object-fit:contain;display:block}
-.image-thumb span {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.75rem;margin-top:8px}
-#imageViewer {box-sizing:border-box;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:20px;border:0;background:var(--bg);color:var(--text)}
-#imageViewer::backdrop {background:rgba(0,0,0,.85)}
-.image-viewer-body {height:100%;display:flex;flex-direction:column;gap:12px;min-width:0}
-#viewerImage {flex:1;min-height:0;width:100%;object-fit:contain}
-#viewerCaption {overflow-wrap:anywhere}
-.image-viewer-actions {display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.image-toolbar {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-12);
+  padding: var(--space-12); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+}
+.image-toolbar label { display: grid; align-content: space-between; gap: var(--space-4); min-width: 0; color: var(--muted); font-size: var(--text-small); }
+#imageFilters { display: contents; }
+#imageFiltersToggle { display: none; }
+.image-toolbar input, .image-toolbar select {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-2);
+  color: var(--text); font: inherit; text-overflow: ellipsis;
+}
+.image-toolbar-actions, #imageDensity { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.image-toolbar-actions { margin-block: var(--space-12); }
+#imageCount { flex: 1 1 9rem; margin: 0; color: var(--muted); font-size: var(--text-small); }
+.image-toolbar-actions button, .image-empty button, .image-thumb { min-height: 44px; }
+#imageDensity button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--panel-2); }
+.image-toolbar :focus-visible, .image-toolbar-actions button:focus-visible, .image-empty button:focus-visible, .image-thumb:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.image-group { margin-block: var(--space-16); }
+.image-group h3 { margin: 0 0 var(--space-8); overflow-wrap: anywhere; }
+.image-group h3 span, .image-empty p { color: var(--muted); font-size: var(--text-small); }
+.image-empty, .detail-images { padding: var(--space-16); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow-wrap: anywhere; }
+.image-empty h3 { margin-top: 0; }
+.detail-images { margin-bottom: var(--space-16); }
+.detail-images .image-grid { margin-top: var(--space-16); }
+.image-density-small { --image-column: 96px; }
+.image-density-medium { --image-column: 150px; }
+.image-density-large { --image-column: 240px; }
+.image-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--image-column, 150px), 100%), 1fr)); gap: var(--space-12); }
+.image-thumb {
+  display: block; min-width: 0; padding: var(--space-8); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.image-preview { position: relative; display: block; overflow: hidden; aspect-ratio: 4 / 3; border-radius: var(--radius-control); background: var(--panel-2); }
+.image-preview img { display: block; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
+.image-thumb.is-loaded img { visibility: visible; }
+.image-filename, .image-properties { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-label); }
+.image-filename { margin-top: var(--space-8); font-weight: 600; }
+.image-properties { color: var(--muted); }
+.image-unavailable, .image-overlay { position: absolute; display: none; padding: var(--space-4); font-size: var(--text-label); overflow-wrap: anywhere; }
+.image-unavailable { inset: 0; align-content: center; text-align: center; color: var(--muted); }
+.image-unavailable svg { display: block; width: var(--space-16); height: var(--space-16); margin: 0 auto var(--space-4); }
+.image-thumb.is-unavailable .image-unavailable { display: grid; }
+.image-overlay { inset: auto 0 0; max-height: 100%; overflow: auto; background: var(--panel-2); color: var(--text); }
+.image-thumb:hover .image-overlay, .image-thumb:focus-visible .image-overlay { display: block; }
+.image-thumb.is-unavailable .image-overlay { max-height: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .image-placeholder, .image-thumb:not(.is-loaded, .is-unavailable) .image-preview { animation: image-placeholder-pulse 2s var(--ease) infinite alternate; }
+  @keyframes image-placeholder-pulse { to { opacity: .65; } }
+}
+@media (max-width: 599px) {
+  #imageFilters label:last-child { grid-column: 1 / -1; }
+}
+@media (width < 768px) {
+  .image-toolbar { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  #imageFiltersToggle { display: inline-flex; min-height: 44px; }
+  #imageFilters {
+    display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-12);
+  }
+  #imageFiltersToggle[aria-expanded="false"] + #imageFilters { display: none; }
+}
+@media (min-width: 1280px) {
+  .image-toolbar { grid-template-columns: minmax(0, 1.5fr) repeat(7, minmax(0, 1fr)); }
+}
+#imageViewer {
+  box-sizing: border-box; position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: none;
+  margin: 0; padding: var(--space-8); border: 0; overflow: auto; background: var(--bg); color: var(--text);
+}
+#imageViewer::backdrop { background: var(--bg); }
+.image-viewer-body {
+  display: grid; grid-template-rows: auto minmax(128px, 1fr) auto; gap: var(--space-8); height: 100%; min-width: 0;
+}
+.image-viewer-header, .image-viewer-heading, .image-viewer-actions, .image-viewer-zoom {
+  display: flex; align-items: center; gap: var(--space-8); min-width: 0;
+}
+.image-viewer-header { justify-content: space-between; flex-wrap: wrap; }
+.image-viewer-heading { flex: 1 1 8rem; }
+.image-viewer-actions { flex-wrap: wrap; }
+#viewerPosition, #viewerZoomLevel { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#viewerCaption { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#imageViewer button { min-width: 44px; min-height: 44px; }
+#imageViewer button:focus-visible, #imageFiltersToggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#imageViewer button:disabled { opacity: .55; cursor: default; }
+#imageInfo[aria-expanded="true"], .image-viewer-thumb[aria-current="true"] { border-color: var(--accent); }
+.image-viewer-content {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: var(--space-8); min-height: 0;
+}
+.image-viewer-content:has(#viewerInfo[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.image-viewer-main { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--space-4); min-width: 0; min-height: 0; }
+#viewerStage {
+  position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden;
+  border-radius: var(--radius); background: var(--panel-2); touch-action: none; user-select: none;
+}
+#viewerStage.is-pannable { cursor: grab; }
+#viewerStage.is-pannable:active { cursor: grabbing; }
+#viewerImage { position: absolute; inset: 0; margin: auto; object-fit: contain; pointer-events: none; }
+#viewerLoadStatus { margin: 0; max-width: 60%; text-align: center; color: var(--muted); }
+#imagePrevious, #imageNext { position: absolute; top: 50%; transform: translateY(-50%); background: var(--panel); }
+#imagePrevious { inset-inline-start: var(--space-8); }
+#imageNext { inset-inline-end: var(--space-8); }
+.image-viewer-zoom { justify-content: end; flex-wrap: wrap; }
+#viewerFeedback { flex: 1; overflow-wrap: anywhere; }
+#viewerInfo {
+  min-width: 0; overflow: auto; overflow-wrap: anywhere; padding: var(--space-12);
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+}
+#viewerMetadata { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-8); margin: 0 0 var(--space-12); }
+#viewerMetadata dt { color: var(--muted); }
+#viewerMetadata dd { margin: 0; }
+#viewerStrip {
+  display: flex; gap: var(--space-8); overflow-x: auto; min-width: 0; padding: var(--space-4);
+  overscroll-behavior-inline: contain;
+}
+.image-viewer-thumb {
+  flex: 0 0 64px; height: 52px; padding: var(--space-4); cursor: pointer;
+  border: 2px solid var(--line); border-radius: var(--radius-control); background: var(--panel);
+}
+.image-viewer-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
+.image-viewer-thumb.is-loaded img { visibility: visible; }
+@media (width < 768px) {
+  .image-viewer-content { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  #viewerInfo { max-height: 24dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #viewerImage { transition: none; }
+  #viewerStrip { scroll-behavior: auto; }
+}
+.plan-picker { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); margin: var(--space-16) 0; }
+.plan-picker select {
+  min-width: 0; max-width: 100%; min-height: 44px; padding: var(--space-8) var(--space-12);
+  border: var(--hairline); border-radius: var(--radius-control); background: var(--opaque); color: var(--text);
+  font: inherit;
+}
+.plan-filters, .plan-dependencies { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.plan-filters .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+#planPanel :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.plan-tree { max-width: 100%; overflow-x: auto; padding: var(--space-8); }
+.plan-organigram { overflow-wrap: anywhere; }
+.plan-root, .plan-phase-heading, .plan-card, .plan-checkpoint, .plan-phase-empty {
+  border: var(--hairline); border-radius: var(--radius); background: var(--panel);
+}
+.plan-root, .plan-phase-heading, .plan-checkpoint, .plan-phase-empty summary { padding: var(--space-12); }
+.plan-root h3, .plan-root p, .plan-phase h4, .plan-checkpoint h5 { margin: 0 0 var(--space-4); }
+.plan-root time, .plan-progress, .plan-blocked-reason, .plan-phase-empty summary > span {
+  color: var(--muted); font-size: var(--text-small);
+}
+.plan-progress { display: grid; gap: var(--space-4); margin-top: var(--space-8); }
+.plan-progress progress { width: 100%; height: var(--space-8); accent-color: var(--ok); }
+.plan-phases, .plan-tasks, .plan-checkpoints { list-style: none; margin: 0; padding: 0; }
+.plan-phase { min-width: 0; }
+.plan-phase-empty summary { cursor: pointer; }
+.plan-phase-empty summary > span { display: block; }
+.plan-tasks, .plan-checkpoints {
+  display: grid; gap: var(--space-8); margin-left: var(--space-8); padding: var(--space-8) 0 0 var(--space-12);
+  border-left: 1px solid var(--border-hover);
+}
+.plan-card, .plan-checkpoint { position: relative; min-width: 0; }
+.plan-card::before, .plan-checkpoint::before {
+  content: ""; position: absolute; top: var(--space-16); right: 100%; width: var(--space-12);
+  border-top: 1px solid var(--border-hover);
+}
+.plan-task-face {
+  display: grid; justify-items: start; gap: var(--space-4); width: 100%; min-height: 44px;
+  padding: var(--space-8); border: 0; border-radius: var(--radius-control); background: transparent;
+  color: inherit; text-align: left; font: inherit; overflow-wrap: anywhere;
+}
+button.plan-task-face { cursor: pointer; }
+button.plan-task-face:hover { background: var(--accent-soft); }
+.plan-task-id, .plan-size, .plan-job { font: var(--text-label)/1.5 var(--mono); }
+.plan-task-id { color: var(--muted); }
+.plan-size, .plan-job { display: inline-block; border-radius: var(--radius-control); padding: 0 var(--space-4); background: var(--panel-2); }
+.plan-status { font-size: var(--text-small); color: var(--muted); }
+.plan-status[data-plan-status="doing"] { color: var(--info); }
+.plan-status[data-plan-status="done"] { color: var(--ok); }
+.plan-status[data-plan-status="blocked"] { color: var(--warn); }
+.plan-blocked { border: 2px dashed var(--warn); }
+.plan-dependencies { padding: 0 var(--space-8) var(--space-8); }
+.plan-dependency {
+  display: inline-flex; align-items: center; min-width: 0; padding: var(--space-4) var(--space-8);
+  border: var(--hairline); border-radius: var(--radius-pill); color: var(--muted);
+  background: var(--panel-2); font: var(--text-label)/1.5 var(--font-body); overflow-wrap: anywhere;
+}
+button.plan-dependency { cursor: pointer; color: var(--accent); }
+.plan-checkpoint h5 { font-size: var(--text-small); }
+.plan-checkpoint h5 > span { color: var(--accent); }
+.plan-checkpoint ul { margin: 0; padding-left: var(--space-16); font-size: var(--text-small); }
+.plan-highlight { outline: 2px solid var(--accent); background: var(--accent-soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .plan-card { transition: background-color var(--motion) var(--ease); }
+}
+@media (min-width: 768px) {
+  .plan-organigram { width: max-content; min-width: 100%; }
+  .plan-root { position: relative; width: 18rem; margin-inline: auto; }
+  .plan-root:has(+ .plan-phases)::after {
+    content: ""; position: absolute; top: 100%; left: 50%; height: var(--space-16);
+    border-left: 1px solid var(--border-hover);
+  }
+  .plan-phases { display: grid; justify-content: center; grid-auto-flow: column; grid-auto-columns: 18rem; padding-top: var(--space-16); }
+  .plan-phase { position: relative; padding: var(--space-16) var(--space-8) 0; }
+  .plan-phase::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; border-top: 1px solid var(--border-hover);
+  }
+  .plan-phase:first-child::before { left: 50%; }
+  .plan-phase:last-child::before { right: 50%; }
+  .plan-phase::after {
+    content: ""; position: absolute; top: 0; left: 50%; height: var(--space-16); border-left: 1px solid var(--border-hover);
+  }
+}
+@media (max-width: 767px) {
+  .plan-tree { overflow-x: visible; }
+  .plan-phases {
+    display: grid; gap: var(--space-16); margin-left: var(--space-8); padding: var(--space-16) 0 0 var(--space-12);
+    border-left: 1px solid var(--border-hover);
+  }
+  .plan-phase { position: relative; }
+  .plan-phase::before {
+    content: ""; position: absolute; top: var(--space-16); right: 100%; width: var(--space-12);
+    border-top: 1px solid var(--border-hover);
+  }
+}
+@media (max-width: 1099px) {
+  #planPanel button, .plan-phase-empty summary { min-height: 44px; }
+}
 @media (min-width:1100px) {
   /* Liste | poignée | détail : --list-share vient de la poignée (91-resize.js). */
   main:has(> .detail:not([hidden])) { grid-template-columns: minmax(280px, var(--list-share, 1.4fr)) 24px minmax(360px, 1fr); column-gap: 0; }
@@ -838,6 +1050,7 @@ button.project-chip { font-family: inherit; min-height: 44px; cursor: pointer; }
 <nav class="dashboard-tabs" id="dashboardTabs" role="tablist" aria-label="Vues du tableau de bord">
   <button class="btn" id="liveTab" role="tab" aria-selected="true" aria-controls="livePanel list" tabindex="0" data-tab="direct">En direct <span class="tab-count">0</span></button>
   <button class="btn" id="historyTab" role="tab" aria-selected="false" aria-controls="historyPanel" tabindex="-1" data-tab="historique">Historique 0</button>
+  <button class="btn" id="planTab" role="tab" aria-selected="false" aria-controls="planPanel" tabindex="-1" data-tab="plan">Plan</button>
   <button class="btn" id="consumptionTab" role="tab" aria-selected="false" aria-controls="consumptionPanel" tabindex="-1" data-tab="consommation">Consommation</button>
   <button class="btn" id="imagesTab" role="tab" aria-selected="false" aria-controls="imagesPanel" tabindex="-1" data-tab="images">Images</button>
   <button class="btn" id="quotasTab" role="tab" aria-selected="false" aria-controls="quotasPanel" tabindex="-1" data-tab="quotas">Quotas</button>
@@ -867,7 +1080,33 @@ button.project-chip { font-family: inherit; min-height: 44px; cursor: pointer; }
     <section class="consumption-card" aria-labelledby="consumptionProjectsTitle"><div class="section-heading"><h3 id="consumptionProjectsTitle">Par projet</h3><div class="segment-legend"><span><i class="segment-key"></i>Entrée hors cache</span><span><i class="segment-key cache"></i>Cache</span><span><i class="segment-key output"></i>Sortie</span></div></div><div id="consumptionProjects"></div></section>
     <div class="consumption-charts"><section class="consumption-card" aria-labelledby="consumptionDailyTitle"><h3 id="consumptionDailyTitle">Activité quotidienne</h3><p class="note" id="consumptionDailyScale"></p><div class="histogram" id="consumptionDaily"></div></section><section class="consumption-card" aria-labelledby="consumptionModelsTitle"><h3 id="consumptionModelsTitle">Par modèle</h3><div id="consumptionModels"></div></section></div>
   </section>
-  <section class="view-panel" id="imagesPanel" role="tabpanel" aria-labelledby="imagesTab" hidden><div class="page-heading"><h2>Images</h2></div><div id="imageLibrary"></div></section>
+  <section class="view-panel" id="planPanel" role="tabpanel" aria-labelledby="planTab" hidden><div class="page-heading"><h2>Plan</h2></div><div class="plan-picker" id="planPicker" hidden><label for="planProject">Projet</label><select id="planProject"></select></div><div id="planContent"></div></section>
+  <section class="view-panel" id="imagesPanel" role="tabpanel" aria-labelledby="imagesTab" hidden>
+    <div class="page-heading"><h2>Images</h2></div>
+    <div class="image-toolbar">
+      <label class="image-search" for="imageSearch">Recherche<input type="search" id="imageSearch" placeholder="Rechercher une image"></label>
+      <button type="button" class="btn" id="imageFiltersToggle" aria-expanded="false" aria-controls="imageFilters">Filtres</button>
+      <div id="imageFilters">
+        <label for="imageProject">Projet<select id="imageProject"><option value="">Tous</option></select></label>
+        <label for="imageConversation">Job ou conversation<select id="imageConversation"><option value="">Tous</option></select></label>
+        <label for="imageFormat">Format<select id="imageFormat"><option value="">Tous</option><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="webp">WebP</option></select></label>
+        <label for="imagePeriod">Période<select id="imagePeriod"><option value="">Tout</option><option value="today">Aujourd’hui</option><option value="7d">7 jours</option><option value="30d">30 jours</option></select></label>
+        <label for="imageOrientation">Orientation<select id="imageOrientation"><option value="">Toutes</option><option value="portrait">Portrait</option><option value="landscape">Paysage</option><option value="square">Carré</option></select></label>
+        <label for="imageSort">Tri<select id="imageSort"><option value="">Plus récentes</option><option value="old">Plus anciennes</option><option value="size">Plus lourdes</option></select></label>
+        <label for="imageGrouping">Regroupement<select id="imageGrouping"><option value="">Aucun</option><option value="day">Par jour</option><option value="project">Par projet</option><option value="thread">Par conversation</option></select></label>
+      </div>
+    </div>
+    <div class="image-toolbar-actions">
+      <p id="imageCount" aria-live="polite"></p>
+      <div id="imageDensity" role="group" aria-label="Densité de la grille">
+        <button type="button" class="btn" data-image-density="small" aria-pressed="false">Petite</button>
+        <button type="button" class="btn" data-image-density="medium" aria-pressed="true">Moyenne</button>
+        <button type="button" class="btn" data-image-density="large" aria-pressed="false">Grande</button>
+      </div>
+      <button type="button" class="btn" id="imageReset" disabled>Réinitialiser</button>
+    </div>
+    <div id="imageLibrary" aria-busy="true"></div>
+  </section>
   <section class="view-panel" id="quotasPanel" role="tabpanel" aria-labelledby="quotasTab" hidden>
     <div class="page-heading"><h2 id="quotaTitle">Quotas</h2><p>Vos limites d'usage, leur évolution et les prochaines réinitialisations.</p></div><div class="quota-grid" id="quotas"></div>
     <div class="overview-error" id="overviewError" role="status"></div>
@@ -879,7 +1118,39 @@ button.project-chip { font-family: inherit; min-height: 44px; cursor: pointer; }
   <section class="detail" id="detail" aria-label="Détail de la tâche" hidden></section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<dialog id="imageViewer" aria-label="Visionneuse"><div class="image-viewer-body"><img id="viewerImage" alt=""><p id="viewerCaption"></p><div class="image-viewer-actions"><button class="btn" id="imagePrevious">Précédent</button><button class="btn" id="imageNext">Suivant</button><button class="btn" id="imageJob">Ouvrir le job</button><button class="btn" id="imageClose">Fermer</button></div></div></dialog>
+<dialog id="imageViewer" aria-label="Visionneuse">
+  <div class="image-viewer-body">
+    <div class="image-viewer-header">
+      <div class="image-viewer-heading"><span id="viewerPosition" aria-live="polite"></span><strong id="viewerCaption"></strong></div>
+      <div class="image-viewer-actions">
+        <button type="button" class="btn btn--icon" id="imageInfo" aria-label="Informations" title="Informations" aria-expanded="false" aria-controls="viewerInfo"></button>
+        <button type="button" class="btn btn--icon" id="imageDownload" aria-label="Télécharger" title="Télécharger"></button>
+        <button type="button" class="btn btn--icon" id="imageCopy" aria-label="Copier" title="Copier" hidden></button>
+        <button type="button" class="btn btn--icon" id="imageClose" aria-label="Fermer" title="Fermer" autofocus></button>
+      </div>
+    </div>
+    <div class="image-viewer-content">
+      <div class="image-viewer-main">
+        <div id="viewerStage">
+          <img id="viewerImage" alt="" draggable="false" hidden>
+          <p id="viewerLoadStatus" role="status" hidden></p>
+          <button type="button" class="btn btn--icon" id="imagePrevious" aria-label="Image précédente" title="Précédente"></button>
+          <button type="button" class="btn btn--icon" id="imageNext" aria-label="Image suivante" title="Suivante"></button>
+        </div>
+        <div class="image-viewer-zoom">
+          <span id="viewerFeedback" role="status"></span>
+          <button type="button" class="btn" id="imageZoom" disabled>Ajusté</button>
+          <span id="viewerZoomLevel"></span>
+        </div>
+      </div>
+      <aside id="viewerInfo" aria-label="Informations sur l’image" hidden>
+        <dl id="viewerMetadata"></dl>
+        <button type="button" class="btn" id="imageJob" hidden>Ouvrir le job</button>
+      </aside>
+    </div>
+    <div id="viewerStrip" role="group" aria-label="Miniatures"></div>
+  </div>
+</dialog>
 <script>
 /*!
  * GSAP 3.15.1
@@ -945,6 +1216,7 @@ let historyFilter = null;
 const TABS = [
   {key:"direct", id:"liveTab", panel:"livePanel", label:"En direct", icon:"bolt"},
   {key:"historique", id:"historyTab", panel:"historyPanel", label:"Historique", icon:"clock"},
+  {key:"plan", id:"planTab", panel:"planPanel", label:"Plan", icon:"stack"},
   {key:"consommation", id:"consumptionTab", panel:"consumptionPanel", label:"Consommation", icon:"chart"},
   {key:"images", id:"imagesTab", panel:"imagesPanel", label:"Images", icon:"image"},
   {key:"quotas", id:"quotasTab", panel:"quotasPanel", label:"Quotas", icon:"layers"},
@@ -1021,6 +1293,9 @@ const icon = (name) => {
     calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m3 18 6-6 4 4 3-3 5 5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
+    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     orbit: '<ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-35 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(35 12 12)"/>',
     refresh: '<path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2"/>',
     stack: '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',
@@ -1224,7 +1499,10 @@ function navigationFromHash() {
     const nextToken = readToken();
     if (nextToken && nextToken !== token) { location.reload(); return; }
   }
-  navigate(navigationHash(), {persist:false});
+  const next = navigationHash();
+  const samePlanTab = currentTab === "plan" && next.tab === "plan";
+  navigate(next, {persist:false});
+  if (samePlanTab) refreshPlan();
 }
 globalThis.addEventListener?.("hashchange", navigationFromHash);
 globalThis.addEventListener?.("popstate", navigationFromHash);
@@ -1828,32 +2106,219 @@ function renderLegend() {
   ];
   const card = ([state, meaning, action]) => `<article class="legend-card" data-legend-state="${esc(state)}"><div class="row">${badge(state)}</div><p><strong>Signification :</strong> ${esc(meaning)}</p><p><strong>À faire :</strong> ${esc(action)}</p></article>`;
   setHtml($("legendStates"), `<section class="legend-column" data-actor="user"><h3>Ton action</h3>${states.filter(([state]) => state === "decision").map(card).join("")}</section><section class="legend-column" data-actor="managed"><h3>Géré par Claude / Codex</h3><div class="managed-legend">${states.filter(([state]) => state !== "decision").map(card).join("")}</div></section>`);
-  setHtml($("legendNotes"), `<section class="legend-note"><h3>Quotas restants</h3><p><span class="quota-state">Vert · plus de 30 % · Normal</span></p><p><span class="quota-state mid">Ambre · de plus de 10 à 30 % · Bas</span></p><p><span class="quota-state high">Rouge · 10 % ou moins · Critique</span></p><p>Les seuils correspondent à 70 % puis 90 % utilisés. « Données absentes » : aucun relevé disponible.</p><p>Le reset est en heure locale. La prévision dépend du rythme mesuré ; elle peut changer.</p></section><section class="legend-note"><h3>Segments de tokens</h3><div class="segment-legend"><span><i class="segment-key"></i>Entrée hors cache</span><span><i class="segment-key cache"></i>Cache</span><span><i class="segment-key output"></i>Sortie</span></div><p>Entrée hors cache : tokens lus sans réutilisation. Cache : entrée réutilisée. Sortie : tokens produits.</p><p>Le cache est soustrait de l'entrée pour compter chaque token une fois. L'agrandissement hors cache utilise une échelle distincte.</p><p>Survole une barre pour lire les valeurs exactes, ou sélectionne-la au clavier.</p></section><section class="legend-note"><h3>${icon("gauge")} Effort</h3><p>Intensité de raisonnement demandée au modèle, de 1 à 5. Ce n'est pas une progression.</p>${["low", "medium", "high", "xhigh", "max"].map((effort) => effortGauge(effort, true)).join("")}<p>Aucune action. Claude choisit l'effort adapté à la tâche.</p></section>`);
+  setHtml($("legendNotes"), `<section class="legend-note"><h3>Quotas restants</h3><p><span class="quota-state">Vert · plus de 30 % · Normal</span></p><p><span class="quota-state mid">Ambre · de plus de 10 à 30 % · Bas</span></p><p><span class="quota-state high">Rouge · 10 % ou moins · Critique</span></p><p>Les seuils correspondent à 70 % puis 90 % utilisés. « Données absentes » : aucun relevé disponible.</p><p>Le reset est en heure locale. La prévision dépend du rythme mesuré ; elle peut changer.</p></section><section class="legend-note"><h3>Segments de tokens</h3><div class="segment-legend"><span><i class="segment-key"></i>Entrée hors cache</span><span><i class="segment-key cache"></i>Cache</span><span><i class="segment-key output"></i>Sortie</span></div><p>Entrée hors cache : tokens lus sans réutilisation. Cache : entrée réutilisée. Sortie : tokens produits.</p><p>Le cache est soustrait de l'entrée pour compter chaque token une fois. L'agrandissement hors cache utilise une échelle distincte.</p><p>Survole une barre pour lire les valeurs exactes, ou sélectionne-la au clavier.</p></section><section class="legend-note"><h3>${icon("gauge")} Effort</h3><p>Intensité de raisonnement demandée au modèle, de 1 à 5. Ce n'est pas une progression.</p>${["low", "medium", "high", "xhigh", "max"].map((effort) => effortGauge(effort, true)).join("")}<p>Aucune action. Claude choisit l'effort adapté à la tâche.</p></section><section class="legend-note"><h3>États du plan</h3><ul><li>À faire · tâche à démarrer.</li><li>En cours · case <code>[~]</code> ou job Codex actif lié.</li><li>Terminée · case <code>[x]</code>.</li><li>Bloquée · une dépendance reste à terminer.</li><li>Abandonnée · case <code>[-]</code>.</li><li>Point de contrôle · jalon de fin de phase avec ses items de vérification.</li></ul><p>Une tâche est liée à un job Codex quand son identifiant <code>Tn</code> figure dans le titre du job ou dans le nom du spec.</p></section>`);
 }
 registerView({id:"legend", tab:"legende", render:renderLegend});
 
-let imageThreads = [], imagesAt = 0, imagesLoading = false;
+let imageThreads = null, imagesAt = 0, imagesLoading = false;
 const imageBlobs = new Map(), imagePending = new WeakSet(), imageObserved = new Set();
-let imageObserver = null, viewerItems = [], viewerIndex = 0, viewerSource = null, viewerBlob = null, viewerGeneration = 0;
+let imageObserver = null;
+let visibleImageItems = [], imageSearchTimer;
+const imageFields = {
+  query: { id:"imageSearch", param:"iq" },
+  project: { id:"imageProject", param:"ip", dynamic:true },
+  thread: { id:"imageConversation", param:"ic", dynamic:true },
+  format: { id:"imageFormat", param:"if", values:["png", "jpeg", "webp"] },
+  period: { id:"imagePeriod", param:"id", values:["today", "7d", "30d"] },
+  orientation: { id:"imageOrientation", param:"io", values:["portrait", "landscape", "square"] },
+  sort: { id:"imageSort", param:"is", values:["old", "size"] },
+  group: { id:"imageGrouping", param:"ig", values:["day", "project", "thread"] },
+};
+const imageDefaults = Object.fromEntries(Object.entries(imageFields).map(([key, field]) => [key, field.dynamic ? null : ""]));
+const imageState = {...imageDefaults};
+const imageDensities = ["small", "medium", "large"];
+const imageDensityKey = "codex-orch-image-density";
+let imageDensity = "medium";
+try {
+  const stored = localStorage.getItem(imageDensityKey);
+  if (imageDensities.includes(stored)) imageDensity = stored;
+} catch {}
+
 function imageTitle(entry) {
   const job = entry.job;
-  return job ? [job.title || job.spec, job.claudeSession?.name, job.project?.name].filter(Boolean).join(" · ") : "Conversation Codex hors codex-orch";
+  return job ? [job.title || job.spec || job.jobId, job.claudeSession?.name, job.project?.name].filter(Boolean).join(" · ") : "Conversation Codex hors codex-orch";
 }
-function imageGrid(entry) {
-  return `<div class="image-grid">${entry.images.map((image) => `<button class="image-thumb" data-image-thread="${esc(entry.thread)}" data-image-name="${esc(image.name)}" aria-label="Agrandir ${esc(image.name)}"><img alt="${esc(image.name)}" loading="lazy"><span>${esc(image.name)}</span></button>`).join("")}</div>`;
+function imagesForThread(entry) {
+  const {thread, job} = entry;
+  const title = imageTitle(entry), projectKey = job?.project?.key ?? "", projectName = job?.project?.name || "Hors codex-orch";
+  return entry.images.map(({name, size, mtime, format, width, height}) => {
+    const extension = name.includes(".") ? name.split(".").pop() : "";
+    const type = (format || extension).toLowerCase();
+    return {thread, name, size, mtime, format:type === "jpg" ? "jpeg" : type, width, height, job, title, projectKey, projectName};
+  });
+}
+function imageItems() {
+  return (imageThreads || []).flatMap(imagesForThread);
+}
+const normalizeImageSearch = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const hasImageDimensions = ({width, height}) => Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0;
+function filterImages(items, state) {
+  const query = normalizeImageSearch(state.query || "").trim();
+  const now = Date.now();
+  const start = state.period === "today" ? new Date(now).setHours(0, 0, 0, 0)
+    : state.period === "7d" ? now - 7 * 86400000
+    : state.period === "30d" ? now - 30 * 86400000 : null;
+  return items.filter((item) => {
+    if (state.project != null && item.projectKey !== state.project) return false;
+    if (state.thread != null && item.thread !== state.thread) return false;
+    if (state.format && item.format !== state.format) return false;
+    if (start !== null && !(item.mtime >= start && item.mtime <= now)) return false;
+    if (state.orientation) {
+      if (!hasImageDimensions(item)) return false;
+      const ratio = item.width / item.height;
+      const orientation = ratio < .95 ? "portrait" : ratio > 1.05 ? "landscape" : "square";
+      if (orientation !== state.orientation) return false;
+    }
+    return !query || normalizeImageSearch([item.title, item.job?.spec, item.projectName, item.thread, item.name].join(" ")).includes(query);
+  }).sort((a, b) => {
+    const order = state.sort === "old" ? a.mtime - b.mtime : state.sort === "size" ? b.size - a.size : b.mtime - a.mtime;
+    return order || a.name.localeCompare(b.name, "fr");
+  });
+}
+function imageGroups(items, state) {
+  if (!imageFields.group.values.includes(state.group)) return [{title:"", items}];
+  const groups = new Map();
+  for (const item of items) {
+    let key, title;
+    switch (state.group) {
+      case "day": key = title = fmtDay(item.mtime); break;
+      case "project": key = item.projectKey; title = item.projectName; break;
+      case "thread": key = item.thread; title = item.title; break;
+    }
+    if (!groups.has(key)) groups.set(key, {title, items:[]});
+    groups.get(key).items.push(item);
+  }
+  return [...groups.values()];
+}
+function imageChoices(items) {
+  return {
+    project: new Map(items.map((item) => [item.projectKey, item.projectName])),
+    thread: new Map(items.map((item) => [item.thread, item.title])),
+  };
+}
+function validateImageChoices(choices) {
+  for (const [key, options] of Object.entries(choices)) {
+    if (imageState[key] !== null && !options.has(imageState[key])) imageState[key] = null;
+  }
+}
+function cancelImageSearch() {
+  if (imageSearchTimer === undefined) return;
+  clearTimeout(imageSearchTimer);
+  imageSearchTimer = undefined;
+}
+function readImageState() {
+  cancelImageSearch();
+  const params = new URLSearchParams(location.hash.slice(1));
+  for (const [key, {param, values}] of Object.entries(imageFields)) {
+    const value = params.get(param);
+    imageState[key] = value !== null && (!values || values.includes(value)) ? value : imageDefaults[key];
+  }
+  if (imageThreads !== null) validateImageChoices(imageChoices(imageItems()));
+  $("imageSearch").value = imageState.query;
+  return imageState;
+}
+function writeImageState() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  for (const [key, {param}] of Object.entries(imageFields)) {
+    if (imageState[key] === imageDefaults[key]) params.delete(param);
+    else params.set(param, imageState[key]);
+  }
+  const hash = params.size ? "#" + params.toString() : "";
+  if (hash === location.hash) return;
+  if (globalThis.history?.replaceState) history.replaceState(history.state, "", hash || location.pathname + location.search);
+  else location.hash = hash;
+}
+function resetImageFilters() {
+  cancelImageSearch();
+  Object.assign(imageState, imageDefaults);
+  $("imageSearch").value = "";
+  writeImageState();
+  renderImages();
+}
+function syncImageReset() {
+  const count = Object.keys(imageFields).filter((key) => key !== "query" && imageState[key] !== imageDefaults[key]).length;
+  $("imageFiltersToggle").textContent = count ? "Filtres · " + count : "Filtres";
+  $("imageReset").disabled = !$("imageSearch").value && !count;
+}
+function syncImageControls(choices) {
+  for (const [key, {id, dynamic}] of Object.entries(imageFields)) {
+    if (key === "query") continue;
+    const control = $(id);
+    if (dynamic) {
+      const options = [...choices[key]].sort((a, b) => a[1].localeCompare(b[1], "fr"));
+      setHtml(control, '<option value="">Tous</option>' + options.map(([value, label]) =>
+        `<option value=":${esc(value)}">${esc(label)}</option>`).join(""));
+    }
+    control.value = dynamic && imageState[key] !== null ? ":" + imageState[key] : imageState[key] ?? "";
+  }
+  syncImageReset();
+}
+function applyImageDensity() {
+  const root = $("imageLibrary");
+  root.classList.remove(...imageDensities.map((density) => "image-density-" + density));
+  root.classList.add("image-density-" + imageDensity);
+  $("imageDensity").querySelectorAll?.("[data-image-density]").forEach((button) =>
+    button.setAttribute("aria-pressed", String(button.dataset.imageDensity === imageDensity)));
+}
+const imageCount = (count) => count + (count === 1 ? " image" : " images");
+const imageDimensions = (item) => hasImageDimensions(item) ? item.width + " × " + item.height + " px" : "Dimensions inconnues";
+function imageWeight(size) {
+  if (!Number.isFinite(size)) return "Poids inconnu";
+  const unit = size >= 1048576 ? "Mio" : size >= 1024 ? "Kio" : "o";
+  const value = size / (unit === "Mio" ? 1048576 : unit === "Kio" ? 1024 : 1);
+  return value.toLocaleString("fr-FR", {maximumFractionDigits:1}) + " " + unit;
+}
+function imageMetadata(item) {
+  return [imageDimensions(item), fmtTime(item.mtime), item.projectName].join(" · ");
+}
+function imageGrid(items, library = false) {
+  return `<div class="image-grid">${items.map((item, index) => {
+    const dimensions = hasImageDimensions(item) ? ` width="${esc(item.width)}" height="${esc(item.height)}"` : "";
+    const metadata = esc(imageMetadata(item));
+    return `<button type="button" class="image-thumb" data-image-thread="${esc(item.thread)}" data-image-name="${esc(item.name)}" tabindex="${!library && index === 0 ? 0 : -1}" aria-label="${esc(item.name)} · ${metadata}">
+      <span class="image-preview"><img alt=""${dimensions}><span class="image-unavailable" role="status">${icon("image")} Indisponible</span><span class="image-overlay" aria-hidden="true">${metadata}</span></span>
+      <span class="image-filename">${esc(item.name)}</span><span class="image-properties">${esc(imageDimensions(item))} · ${esc(imageWeight(item.size))}</span>
+    </button>`;
+  }).join("")}</div>`;
+}
+function detailImageItems(thread) {
+  const entry = imageThreads?.find((entry) => entry.thread === thread);
+  return entry ? filterImages(imagesForThread(entry), imageDefaults) : [];
 }
 function detailImagesHtml(job) {
-  const entry = imageThreads.find((entry) => entry.thread === job.sessionId);
-  return entry ? `<section class="detail-images"><h3>Images</h3>${imageGrid(entry)}</section>` : "";
+  const items = detailImageItems(job.sessionId);
+  return items.length ? `<section class="detail-images"><h3>Images</h3>${imageGrid(items)}</section>` : "";
 }
+const imageMatchesButton = (item, button) => item.thread === button.dataset.imageThread && item.name === button.dataset.imageName;
 function renderImages() {
-  const root = $("imageLibrary");
-  const opened = new Set([...(root.querySelectorAll?.("details[open]") || [])].map((el) => el.dataset.imageGroup));
-  const changed = setHtml(root, imageThreads.length ? imageThreads.map((entry) => `<details class="image-group" data-image-group="${esc(entry.thread)}"><summary>${esc(imageTitle(entry))}<span>${esc(fmtTime(entry.images[0]?.mtime))} · ${entry.images.length} images</span></summary>${imageGrid(entry)}</details>`).join("") : '<p class="note">Aucune image générée.</p>');
-  if (changed) root.querySelectorAll?.("details").forEach((group) => {
-    group.open = opened.has(group.dataset.imageGroup);
-    group.addEventListener("toggle", () => { releaseImageBlobs(); if (group.open) bindImageThumbnails(group); });
-  });
+  const root = $("imageLibrary"), items = imageItems(), choices = imageChoices(items);
+  const loading = imageThreads === null;
+  if (!loading) validateImageChoices(choices);
+  syncImageControls(choices);
+  applyImageDensity();
+  const groups = imageGroups(filterImages(items, imageState), imageState);
+  visibleImageItems = groups.flatMap((group) => group.items);
+  const count = loading ? "" : imageCount(visibleImageItems.length) + " sur " + items.length;
+  const counter = $("imageCount");
+  if (counter.textContent !== count) counter.textContent = count;
+  root.setAttribute("aria-busy", String(loading));
+  let html;
+  if (loading) html = '<div class="image-grid" aria-hidden="true">' + '<div class="image-placeholder image-preview"></div>'.repeat(8) + '</div>';
+  else if (!items.length) html = '<div class="image-empty"><h3>Aucune image générée</h3><p>Les images créées par Codex dans <code>~/.codex/generated_images</code> apparaîtront ici.</p></div>';
+  else if (!visibleImageItems.length) html = '<div class="image-empty"><h3>Aucune image ne correspond à ces filtres</h3><button type="button" class="btn" data-reset-image-filters>Réinitialiser les filtres</button></div>';
+  else html = groups.map(({title, items: groupItems}) => imageState.group
+    ? `<section class="image-group"><h3>${esc(title)} <span>· ${imageCount(groupItems.length)}</span></h3>${imageGrid(groupItems, true)}</section>`
+    : imageGrid(groupItems, true)).join("");
+  const previous = root.querySelector?.(".image-thumb[tabindex='0']");
+  const restoreFocus = previous && previous === document.activeElement;
+  if (setHtml(root, html)) {
+    const buttons = [...(root.querySelectorAll?.(".image-thumb") || [])];
+    const next = previous && buttons.find((button) => imageMatchesButton({
+      thread:previous.dataset.imageThread, name:previous.dataset.imageName,
+    }, button)) || buttons[0];
+    if (next) next.tabIndex = 0;
+    if (restoreFocus) refocus(next || $("imageSearch"));
+  }
   bindImageThumbnails(root);
 }
 function imageVisible(button) {
@@ -1861,18 +2326,35 @@ function imageVisible(button) {
 }
 function releaseImageBlobs() {
   for (const button of imageObserved) if (!imageVisible(button)) { imageObserver?.unobserve(button); imageObserved.delete(button); }
-  for (const [button, url] of imageBlobs) if (!imageVisible(button)) {
-    URL.revokeObjectURL(url); imageBlobs.delete(button); button.querySelector("img")?.removeAttribute("src");
-  }
+  for (const button of imageBlobs.keys()) if (!imageVisible(button)) releaseThumbnail(button);
 }
+function releaseThumbnail(button) {
+  const url = imageBlobs.get(button);
+  if (!url) return;
+  URL.revokeObjectURL(url);
+  imageBlobs.delete(button);
+  const image = button.querySelector("img");
+  image.onload = image.onerror = null;
+  image.removeAttribute("src");
+  button.classList.remove("is-loaded");
+}
+const fetchImageBlob = (thread, name) => api(`/api/images/${encodeURIComponent(thread)}/${encodeURIComponent(name)}`, {imageBlob:true});
 async function loadThumbnail(button) {
   if (!imageVisible(button) || imageBlobs.has(button) || imagePending.has(button)) return;
   imagePending.add(button);
   try {
-    const blob = await api(`/api/images/${encodeURIComponent(button.dataset.imageThread)}/${encodeURIComponent(button.dataset.imageName)}`, {imageBlob:true});
+    const blob = await fetchImageBlob(button.dataset.imageThread, button.dataset.imageName);
     if (!imageVisible(button)) return;
-    const url = URL.createObjectURL(blob); imageBlobs.set(button, url); button.querySelector("img").src = url;
-  } catch { button.setAttribute("title", "Image indisponible"); }
+    const image = button.querySelector("img");
+    const url = URL.createObjectURL(blob);
+    imageBlobs.set(button, url);
+    image.onload = () => button.classList.add("is-loaded");
+    image.onerror = () => {
+      releaseThumbnail(button);
+      button.classList.add("is-unavailable");
+    };
+    image.src = url;
+  } catch { button.classList.add("is-unavailable"); }
   finally { imagePending.delete(button); }
 }
 function bindImageThumbnails(root) {
@@ -1881,10 +2363,339 @@ function bindImageThumbnails(root) {
     for (const entry of entries) if (entry.isIntersecting) { imageObserver.unobserve(entry.target); imageObserved.delete(entry.target); loadThumbnail(entry.target); }
   });
   root.querySelectorAll?.(".image-thumb").forEach((button) => {
-    if (!imageVisible(button) || imageBlobs.has(button) || imagePending.has(button)) return;
+    if (!imageVisible(button) || imageBlobs.has(button) || imagePending.has(button) || imageObserved.has(button) || button.classList.contains("is-unavailable")) return;
     if (imageObserver) { imageObserved.add(button); imageObserver.observe(button); } else loadThumbnail(button);
   });
 }
+
+let viewerItems = [], viewerIndex = 0, viewerSource = null, viewerSourceRoot = null, viewerObserver = null, viewerVersion = 0;
+const viewerBlobs = new Map();
+const viewerZoom = {scale:1, x:0, y:0, fit:1, width:0, height:0};
+const viewerPointers = new Map();
+let viewerGesture = null, viewerTap = null;
+
+function setViewerInfo(expanded) {
+  $("imageInfo").setAttribute("aria-expanded", String(expanded));
+  $("viewerInfo").hidden = !expanded;
+}
+function renderViewerMetadata(item) {
+  const size = item.size;
+  const weight = Number.isFinite(size)
+    ? (size / (size >= 1e6 ? 1e6 : 1e3)).toLocaleString("fr-FR", {maximumFractionDigits:2}) + (size >= 1e6 ? " Mo" : " Ko")
+    : "Inconnu";
+  const fields = [
+    ["Nom", item.name], ["Dimensions", hasImageDimensions(item) ? item.width + " × " + item.height : "inconnues"],
+    ["Poids", weight], ["Date", fmtTime(item.mtime)], ["Format", item.format.toUpperCase() || "Inconnu"],
+    ["Projet", item.projectName], ["Conversation", item.thread], ["Job", item.job?.title || item.job?.spec || item.job?.jobId || "—"],
+  ];
+  setHtml($("viewerMetadata"), fields.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join(""));
+  $("imageJob").hidden = !item.job?.jobId;
+}
+function mountViewerStrip() {
+  const strip = $("viewerStrip");
+  setHtml(strip, viewerItems.map((item, index) => `<button type="button" class="image-viewer-thumb" data-viewer-index="${index}" data-image-thread="${esc(item.thread)}" data-image-name="${esc(item.name)}" aria-label="${esc(item.name)}" title="${esc(item.name)}"><img alt=""></button>`).join(""));
+  if (typeof IntersectionObserver === "undefined") return;
+  viewerObserver = new IntersectionObserver((entries, observer) => {
+    if (observer !== viewerObserver || !$("imageViewer").open) return;
+    for (const {target, isIntersecting} of entries) if (isIntersecting) {
+      observer.unobserve(target);
+      loadThumbnail(target);
+    }
+  }, {root:strip});
+  strip.querySelectorAll(".image-viewer-thumb").forEach((button) => viewerObserver.observe(button));
+}
+function releaseViewerBlob(index) {
+  const record = viewerBlobs.get(index);
+  if (record.url) URL.revokeObjectURL(record.url);
+  viewerBlobs.delete(index);
+}
+function loadViewerBlob(index) {
+  if (viewerBlobs.has(index)) return viewerBlobs.get(index).promise;
+  const item = viewerItems[index], record = {};
+  viewerBlobs.set(index, record);
+  record.promise = fetchImageBlob(item.thread, item.name).then((blob) => {
+    if (!$("imageViewer").open || viewerBlobs.get(index) !== record) return null;
+    record.url = URL.createObjectURL(blob);
+    record.blob = blob;
+    return record;
+  }).catch(() => {
+    if (viewerBlobs.get(index) === record) viewerBlobs.delete(index);
+    return null;
+  });
+  return record.promise;
+}
+function showViewerStatus(message) {
+  const status = $("viewerLoadStatus");
+  status.textContent = message;
+  status.hidden = !message;
+}
+async function showViewerImage() {
+  const version = ++viewerVersion;
+  const index = viewerIndex, item = viewerItems[index], image = $("viewerImage");
+  image.onload = image.onerror = null;
+  image.hidden = true;
+  image.removeAttribute("src");
+  resetViewerZoom();
+  $("viewerFeedback").textContent = "";
+  $("viewerPosition").textContent = (index + 1) + " / " + viewerItems.length;
+  $("viewerCaption").textContent = $("viewerCaption").title = image.alt = item.name;
+  $("imagePrevious").disabled = index === 0;
+  $("imageNext").disabled = index === viewerItems.length - 1;
+  $("imageDownload").disabled = $("imageCopy").disabled = true;
+  renderViewerMetadata(item);
+  $("viewerStrip").querySelectorAll(".image-viewer-thumb").forEach((button, i) => {
+    if (i === index) {
+      button.setAttribute("aria-current", "true");
+      button.scrollIntoView({block:"nearest", inline:"nearest", behavior:globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+    } else button.removeAttribute("aria-current");
+  });
+  for (const cached of viewerBlobs.keys()) if (Math.abs(cached - index) > 1) releaseViewerBlob(cached);
+  showViewerStatus("Chargement…");
+  const current = loadViewerBlob(index);
+  for (const neighbor of [index - 1, index + 1]) if (viewerItems[neighbor]) loadViewerBlob(neighbor);
+  const record = await current;
+  if (!$("imageViewer").open || version !== viewerVersion) return;
+  if (!record) { showViewerStatus("Image indisponible"); return; }
+  $("imageDownload").disabled = $("imageCopy").disabled = false;
+  image.onload = () => {
+    image.hidden = false;
+    fitViewerImage();
+    showViewerStatus("");
+  };
+  image.onerror = () => showViewerStatus("Image indisponible");
+  image.src = record.url;
+}
+function openImage(button, fromLibrary = button.closest("#imageLibrary") !== null) {
+  const thread = button.dataset.imageThread;
+  let items = fromLibrary ? visibleImageItems : detailImageItems(thread);
+  if (!fromLibrary && detail?.id && detail.sessionId === thread) {
+    const job = {jobId:detail.id, title:detail.title, spec:detail.spec, project:detail.project};
+    items = items.map((item) => ({...item, job, projectName:job.project?.name || item.projectName}));
+  }
+  const index = items.findIndex((image) => imageMatchesButton(image, button));
+  if (index < 0 || $("imageViewer").open) return;
+  clearViewer();
+  viewerItems = items;
+  viewerIndex = index;
+  viewerSource = button;
+  viewerSourceRoot = $(fromLibrary ? "imageLibrary" : "detail");
+  setViewerInfo(globalThis.matchMedia?.("(width > 1100px)").matches ?? false);
+  $("imageCopy").hidden = !(typeof ClipboardItem === "function" && navigator.clipboard?.write);
+  $("imageViewer").showModal();
+  mountViewerStrip();
+  showViewerImage();
+}
+function goToViewerImage(index) {
+  if (index === viewerIndex || !viewerItems[index]) return;
+  viewerIndex = index;
+  showViewerImage();
+}
+function clearViewer() {
+  viewerVersion++;
+  const strip = $("viewerStrip"), image = $("viewerImage");
+  viewerObserver?.disconnect();
+  viewerObserver = null;
+  strip.querySelectorAll(".image-viewer-thumb").forEach(releaseThumbnail);
+  setHtml(strip, "");
+  image.onload = image.onerror = null;
+  image.hidden = true;
+  image.removeAttribute("src");
+  for (const index of viewerBlobs.keys()) releaseViewerBlob(index);
+  resetViewerZoom();
+  viewerItems = [];
+  viewerSource = viewerSourceRoot = null;
+}
+
+function applyViewerZoom() {
+  const stage = $("viewerStage"), image = $("viewerImage");
+  const maxX = Math.max(0, (viewerZoom.width * viewerZoom.scale - stage.clientWidth) / 2);
+  const maxY = Math.max(0, (viewerZoom.height * viewerZoom.scale - stage.clientHeight) / 2);
+  viewerZoom.x = Math.max(-maxX, Math.min(maxX, viewerZoom.x));
+  viewerZoom.y = Math.max(-maxY, Math.min(maxY, viewerZoom.y));
+  image.style.transform = `translate(${viewerZoom.x}px, ${viewerZoom.y}px) scale(${viewerZoom.scale})`;
+  stage.classList.toggle("is-pannable", maxX > 0 || maxY > 0);
+  $("imageZoom").disabled = !viewerZoom.width || viewerZoom.fit === 1 && viewerZoom.scale === 1;
+  $("imageZoom").textContent = viewerZoom.scale === 1 ? "Ajusté" : "Réinitialiser le zoom";
+  $("imageZoom").setAttribute("aria-label", viewerZoom.scale === 1 ? "Ajusté. Afficher à 100 %" : "Revenir au zoom ajusté");
+  const percent = viewerZoom.scale * viewerZoom.fit * 100;
+  $("viewerZoomLevel").textContent = viewerZoom.width ? percent.toLocaleString("fr-FR", {maximumFractionDigits:percent < 1 ? 2 : 0}) + " %" : "";
+}
+function resetViewerZoom() {
+  Object.assign(viewerZoom, {scale:1, x:0, y:0, fit:1, width:0, height:0});
+  viewerPointers.clear();
+  viewerGesture = viewerTap = null;
+  applyViewerZoom();
+}
+function fitViewerImage() {
+  const stage = $("viewerStage"), image = $("viewerImage");
+  if (image.hidden || !image.naturalWidth || !stage.clientWidth || !stage.clientHeight) return;
+  viewerZoom.fit = Math.min(1, stage.clientWidth / image.naturalWidth, stage.clientHeight / image.naturalHeight);
+  viewerZoom.width = image.naturalWidth * viewerZoom.fit;
+  viewerZoom.height = image.naturalHeight * viewerZoom.fit;
+  image.style.width = viewerZoom.width + "px";
+  image.style.height = viewerZoom.height + "px";
+  applyViewerZoom();
+}
+function zoomViewer(scale, clientX, clientY, dx = 0, dy = 0) {
+  if (!viewerZoom.width) return;
+  const zoom = Math.max(1, Math.min(8, scale));
+  if (zoom === 1) viewerZoom.x = viewerZoom.y = 0;
+  else {
+    const rect = $("viewerStage").getBoundingClientRect();
+    const x = clientX === undefined ? 0 : clientX - rect.left - rect.width / 2;
+    const y = clientY === undefined ? 0 : clientY - rect.top - rect.height / 2;
+    const ratio = zoom / viewerZoom.scale;
+    viewerZoom.x = x + (viewerZoom.x - x) * ratio + dx;
+    viewerZoom.y = y + (viewerZoom.y - y) * ratio + dy;
+  }
+  viewerZoom.scale = zoom;
+  applyViewerZoom();
+}
+function toggleViewerZoom(x, y) {
+  zoomViewer(viewerZoom.scale === 1 ? 1 / viewerZoom.fit : 1, x, y);
+}
+function panViewer(dx, dy) {
+  viewerZoom.x += dx;
+  viewerZoom.y += dy;
+  applyViewerZoom();
+}
+function handleViewerKeys(event) {
+  // Tab and Escape belong to the native dialog while it covers the detail drawer.
+  event.stopPropagation();
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const step = 48;
+  switch (event.key) {
+    case "+": case "=": zoomViewer(viewerZoom.scale * 1.25); break;
+    case "-": zoomViewer(viewerZoom.scale / 1.25); break;
+    case "0": zoomViewer(1); break;
+    case "Home": goToViewerImage(0); break;
+    case "End": goToViewerImage(viewerItems.length - 1); break;
+    case "ArrowLeft": viewerZoom.scale > 1 ? panViewer(step, 0) : goToViewerImage(viewerIndex - 1); break;
+    case "ArrowRight": viewerZoom.scale > 1 ? panViewer(-step, 0) : goToViewerImage(viewerIndex + 1); break;
+    case "ArrowUp": if (viewerZoom.scale === 1) return; panViewer(0, step); break;
+    case "ArrowDown": if (viewerZoom.scale === 1) return; panViewer(0, -step); break;
+    default: return;
+  }
+  event.preventDefault();
+}
+
+const viewerPoint = (event) => ({x:event.clientX, y:event.clientY});
+const viewerDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const viewerMidpoint = (a, b) => ({x:(a.x + b.x) / 2, y:(a.y + b.y) / 2});
+function startViewerPointer(event) {
+  if (event.button !== 0 || event.target.closest("button") || viewerPointers.size >= 2) return;
+  const point = viewerPoint(event);
+  if (!viewerPointers.size) viewerGesture = {start:point, scale:viewerZoom.scale, moved:false, pinched:false};
+  else { viewerGesture.pinched = true; viewerTap = null; }
+  viewerPointers.set(event.pointerId, point);
+  event.currentTarget.setPointerCapture(event.pointerId);
+}
+function moveViewerPointer(event) {
+  const previous = viewerPointers.get(event.pointerId);
+  if (!previous) return;
+  const point = viewerPoint(event);
+  viewerPointers.set(event.pointerId, point);
+  if (viewerDistance(viewerGesture.start, point) > 12) viewerGesture.moved = true;
+  if (viewerPointers.size === 2) {
+    const other = [...viewerPointers].find(([id]) => id !== event.pointerId)[1];
+    const before = viewerMidpoint(previous, other), after = viewerMidpoint(point, other);
+    const ratio = viewerDistance(point, other) / Math.max(1, viewerDistance(previous, other));
+    zoomViewer(viewerZoom.scale * ratio, before.x, before.y, after.x - before.x, after.y - before.y);
+  } else if (viewerZoom.scale > 1) panViewer(point.x - previous.x, point.y - previous.y);
+}
+function finishViewerPointer(event) {
+  if (!viewerPointers.delete(event.pointerId) || viewerPointers.size) return;
+  const gesture = viewerGesture, point = viewerPoint(event);
+  viewerGesture = null;
+  if (event.type !== "pointerup" || event.pointerType !== "touch" || gesture.pinched) return;
+  const dx = point.x - gesture.start.x, dy = point.y - gesture.start.y;
+  if (gesture.scale === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+    viewerTap = null;
+    goToViewerImage(viewerIndex + (dx < 0 ? 1 : -1));
+  } else if (!gesture.moved && viewerDistance(gesture.start, point) <= 12) {
+    const now = Date.now();
+    if (viewerTap && now - viewerTap.time < 350 && viewerDistance(viewerTap, point) < 32) {
+      viewerTap = null;
+      toggleViewerZoom(point.x, point.y);
+    } else viewerTap = {...point, time:now};
+  } else viewerTap = null;
+}
+
+function viewerFeedback(message) {
+  toast(message);
+  if ($("imageViewer").open) $("viewerFeedback").textContent = message;
+}
+function downloadViewerImage() {
+  const record = viewerBlobs.get(viewerIndex);
+  if (!record?.url) return;
+  const link = document.createElement("a");
+  link.href = record.url;
+  link.download = viewerItems[viewerIndex].name;
+  link.click();
+}
+async function copyViewerImage() {
+  const blob = viewerBlobs.get(viewerIndex)?.blob;
+  if (!blob) return;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({[blob.type]:blob})]);
+    viewerFeedback("Image copiée");
+  } catch {
+    viewerFeedback("Impossible de copier l’image");
+  }
+}
+for (const [id, name] of Object.entries({
+  imageInfo:"info", imageDownload:"download", imageCopy:"copy", imageClose:"close",
+  imagePrevious:"arrow-left", imageNext:"arrow-right",
+})) setHtml($(id), icon(name));
+$("imageInfo").addEventListener("click", () => setViewerInfo($("viewerInfo").hidden));
+$("imageDownload").addEventListener("click", downloadViewerImage);
+$("imageCopy").addEventListener("click", copyViewerImage);
+$("imagePrevious").addEventListener("click", () => goToViewerImage(viewerIndex - 1));
+$("imageNext").addEventListener("click", () => goToViewerImage(viewerIndex + 1));
+$("imageZoom").addEventListener("click", () => toggleViewerZoom());
+$("imageClose").addEventListener("click", () => $("imageViewer").close());
+$("imageJob").addEventListener("click", () => {
+  const job = viewerItems[viewerIndex]?.job?.jobId;
+  if (job) {
+    clearViewer();
+    $("imageViewer").close();
+    navigate({job});
+  }
+});
+$("viewerStrip").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-viewer-index]");
+  if (button) goToViewerImage(Number(button.dataset.viewerIndex));
+});
+$("viewerStage").addEventListener("wheel", (event) => {
+  event.preventDefault();
+  const rate = event.deltaMode === 1 ? .05 : event.deltaMode === 2 ? .5 : .002;
+  zoomViewer(viewerZoom.scale * Math.exp(-event.deltaY * rate), event.clientX, event.clientY);
+}, {passive:false});
+$("viewerStage").addEventListener("dblclick", (event) => {
+  if (!event.target.closest("button") && (!event.pointerType || event.pointerType === "mouse") && !event.sourceCapabilities?.firesTouchEvents) toggleViewerZoom(event.clientX, event.clientY);
+});
+$("viewerStage").addEventListener("pointerdown", startViewerPointer);
+$("viewerStage").addEventListener("pointermove", moveViewerPointer);
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) $("viewerStage").addEventListener(type, finishViewerPointer);
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitViewerImage).observe($("viewerStage"));
+$("imageViewer").addEventListener("keydown", handleViewerKeys);
+$("imageViewer").addEventListener("close", () => {
+  if ($("imageViewer").open) return;
+  const source = viewerSource;
+  const replacement = source && [...viewerSourceRoot.querySelectorAll(".image-thumb")].find((button) =>
+    imageVisible(button) && imageMatchesButton({thread:source.dataset.imageThread, name:source.dataset.imageName}, button));
+  const focus = source && imageVisible(source) ? source : replacement ||
+    (viewerSourceRoot === $("detail") ? $("backDetail") : $("imagesTab"));
+  clearViewer();
+  if (source) refocus(focus);
+});
+globalThis.addEventListener?.("pagehide", () => {
+  if ($("imageViewer").open) $("imageViewer").close();
+  if (viewerSource) clearViewer();
+  for (const url of imageBlobs.values()) URL.revokeObjectURL(url);
+  imageBlobs.clear();
+});
+
 async function refreshImages() {
   if (imagesLoading || Date.now() - imagesAt < 30000 || !(currentTab === "images" || detailOpen) || document.hidden) return;
   imagesLoading = true; imagesAt = Date.now();
@@ -1895,49 +2706,348 @@ async function refreshImages() {
   } catch (error) { toast("Images : " + error.message); }
   finally { imagesLoading = false; }
 }
-async function showViewerImage() {
-  const generation = ++viewerGeneration, item = viewerItems[viewerIndex];
-  if (!item) return;
-  if (viewerBlob) URL.revokeObjectURL(viewerBlob);
-  viewerBlob = null; $("viewerImage").removeAttribute("src");
-  $("viewerCaption").textContent = item.name + " · " + fmtTime(item.mtime);
-  $("imagePrevious").disabled = viewerIndex === 0;
-  $("imageNext").disabled = viewerIndex === viewerItems.length - 1;
-  $("imageJob").hidden = !item.job;
-  try {
-    const blob = await api(`/api/images/${encodeURIComponent(item.thread)}/${encodeURIComponent(item.name)}`, {imageBlob:true});
-    if (generation !== viewerGeneration || !$("imageViewer").open) return;
-    viewerBlob = URL.createObjectURL(blob); $("viewerImage").src = viewerBlob; $("viewerImage").alt = item.name;
-  } catch (error) { if (generation === viewerGeneration) $("viewerCaption").textContent = "Image indisponible : " + error.message; }
+const imageGridRoot = (button) => button.closest(".detail-images") || $("imageLibrary");
+function moveImageTabStop(button) {
+  const previous = imageGridRoot(button).querySelector(".image-thumb[tabindex='0']");
+  if (previous && previous !== button) previous.tabIndex = -1;
+  button.tabIndex = 0;
 }
-function openImage(button) {
-  const entry = imageThreads.find((entry) => entry.thread === button.dataset.imageThread);
-  if (!entry) return;
-  viewerItems = entry.images.map((image) => ({...image, thread:entry.thread, job:entry.job}));
-  viewerIndex = Math.max(0, viewerItems.findIndex((image) => image.name === button.dataset.imageName));
-  viewerSource = button; $("imageViewer").showModal(); showViewerImage();
+function imageRowTarget(button, buttons, direction) {
+  const siblings = [...button.parentElement.querySelectorAll(".image-thumb")];
+  const offsets = [...new Set(siblings.map((item) => item.offsetTop))];
+  const row = offsets.indexOf(button.offsetTop);
+  if (offsets.length === 1) return buttons[buttons.indexOf(button) + direction];
+  const rowOffset = offsets[row + direction];
+  if (rowOffset === undefined) {
+    const boundary = siblings[direction < 0 ? 0 : siblings.length - 1];
+    return buttons[buttons.indexOf(boundary) + direction];
+  }
+  const next = siblings.filter((item) => item.offsetTop === rowOffset);
+  const column = siblings.filter((item) => item.offsetTop === button.offsetTop).indexOf(button);
+  return next[Math.min(column, next.length - 1)];
+}
+function handleImageKeys(event) {
+  const button = event.target.closest(".image-thumb");
+  if (!button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const buttons = [...imageGridRoot(button).querySelectorAll(".image-thumb")], index = buttons.indexOf(button);
+  let next;
+  switch (event.key) {
+    case "Home": next = buttons[0]; break;
+    case "End": next = buttons.at(-1); break;
+    case "ArrowLeft": next = buttons[index - 1]; break;
+    case "ArrowRight": next = buttons[index + 1]; break;
+    case "ArrowUp": next = imageRowTarget(button, buttons, -1); break;
+    case "ArrowDown": next = imageRowTarget(button, buttons, 1); break;
+    default: return;
+  }
+  event.preventDefault();
+  if (next) { moveImageTabStop(next); next.focus(); }
+}
+function applyImageFilters() {
+  cancelImageSearch();
+  imageState.query = $("imageSearch").value;
+  writeImageState();
+  renderImages();
+}
+if (location.hash) readImageState();
+globalThis.addEventListener?.("hashchange", () => { readImageState(); invalidate("images"); });
+$("imageSearch").addEventListener("input", () => {
+  cancelImageSearch();
+  syncImageReset();
+  imageSearchTimer = setTimeout(applyImageFilters, 150);
+});
+for (const [key, {id, dynamic}] of Object.entries(imageFields)) {
+  if (key === "query") continue;
+  $(id).addEventListener("change", (event) => {
+    const {value} = event.target;
+    imageState[key] = dynamic ? (value ? value.slice(1) : null) : value;
+    applyImageFilters();
+  });
+}
+$("imageReset").addEventListener("click", resetImageFilters);
+$("imageFiltersToggle").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
+});
+$("imageDensity").addEventListener("click", (event) => {
+  const density = event.target.closest("[data-image-density]")?.dataset.imageDensity;
+  if (!imageDensities.includes(density)) return;
+  imageDensity = density;
+  try { localStorage.setItem(imageDensityKey, density); } catch {}
+  applyImageDensity();
+});
+for (const id of ["imageLibrary", "detail"]) {
+  $(id).addEventListener("keydown", handleImageKeys);
+  $(id).addEventListener("focusin", (event) => {
+    const button = event.target.closest(".image-thumb");
+    if (button) moveImageTabStop(button);
+  });
 }
 for (const id of ["imageLibrary", "detail"]) $(id).addEventListener("click", (event) => {
-  const button = event.target.closest(".image-thumb"); if (button) openImage(button);
+  if (id === "imageLibrary" && event.target.closest("[data-reset-image-filters]")) {
+    resetImageFilters();
+    refocus($("imageSearch"));
+    return;
+  }
+  const button = event.target.closest(".image-thumb");
+  if (button) openImage(button, id === "imageLibrary");
 });
-$("imagePrevious").addEventListener("click", () => { if (viewerIndex > 0) { viewerIndex--; showViewerImage(); } });
-$("imageNext").addEventListener("click", () => { if (viewerIndex < viewerItems.length - 1) { viewerIndex++; showViewerImage(); } });
-$("imageClose").addEventListener("click", () => $("imageViewer").close());
-$("imageJob").addEventListener("click", () => {
-  const job = viewerItems[viewerIndex]?.job; $("imageViewer").close(); if (job) navigate({job:job.jobId});
-});
-$("imageViewer").addEventListener("close", () => {
-  viewerGeneration++; if (viewerBlob) URL.revokeObjectURL(viewerBlob); viewerBlob = null;
-  $("viewerImage").removeAttribute("src"); const replacement = [...(document.querySelectorAll?.(".image-thumb") || [])].find((button) => imageVisible(button) && button.dataset.imageThread === viewerSource?.dataset.imageThread && button.dataset.imageName === viewerSource?.dataset.imageName);
-  refocus(viewerSource?.isConnected ? viewerSource : replacement || $("imagesTab")); viewerItems = [];
-});
-globalThis.addEventListener?.("pagehide", () => { for (const url of imageBlobs.values()) URL.revokeObjectURL(url); imageBlobs.clear(); if (viewerBlob) URL.revokeObjectURL(viewerBlob); });
 registerView({id:"images", tab:"images", render:renderImages, deps:["images", "nav"]});
 registerView({id:"image-refresh", render:() => {
   releaseImageBlobs(); refreshImages();
   if (currentTab === "images") bindImageThumbnails($("imageLibrary"));
   if (detailOpen) bindImageThumbnails($("detail"));
 }, deps:["nav", "clock", "jobs"]});
+const PLAN_STATES = {
+  todo:["○", "À faire"], doing:["▶", "En cours"], done:["✓", "Terminée"],
+  blocked:["🔒", "Bloquée"], dropped:["⊘", "Abandonnée"]
+};
+const PLAN_FILTERS = {all:"Tout", todo:"À faire", doing:"En cours", done:"Terminé", blocked:"Bloqué"};
+const planDetails = new Map();
+const planIndex = {data:null, error:false, loading:false, at:-Infinity};
+const planContent = $("planContent");
+let planKey = null, planFilter = "all", planFocusId = null, planHighlightTimer;
+const planRelativeTime = new Intl.RelativeTimeFormat("fr", {numeric:"auto"});
+
+function planUpdatedAt(value) {
+  const minutes = Math.round((new Date(value).getTime() - Date.now()) / 60000);
+  if (!Number.isFinite(minutes) || !value) return "Date de mise à jour inconnue";
+  if (minutes === 0) return "Mis à jour à l’instant";
+  const absolute = Math.abs(minutes);
+  const [unit, divisor] = absolute >= 1440 ? ["day", 1440] : absolute >= 60 ? ["hour", 60] : ["minute", 1];
+  return "Mis à jour " + planRelativeTime.format(Math.trunc(minutes / divisor), unit);
+}
+
+function planStatusHtml(status) {
+  const [symbol, label] = Object.hasOwn(PLAN_STATES, status) ? PLAN_STATES[status] : PLAN_STATES.todo;
+  return `<span class="plan-status" data-plan-status="${esc(status)}"><span aria-hidden="true">${symbol}</span> ${label}</span>`;
+}
+
+function planProgress(tasks, label) {
+  const total = tasks.filter((task) => task.status !== "dropped").length;
+  const done = tasks.filter((task) => task.status === "done").length;
+  const percent = total ? Math.round(100 * done / total) : 0;
+  return `<div class="plan-progress"><progress aria-label="${esc(label)}" max="${esc(total || 1)}" value="${esc(done)}"></progress><span>${esc(done)} / ${esc(total)} terminées · ${esc(percent)} %</span></div>`;
+}
+
+function planTaskHtml(task, knownIds) {
+  // The API supplies linked jobs in recency order. Prefer an active job when available.
+  const job = task.jobs.find((item) => ["queued", "running", "fixing"].includes(item.state)) || task.jobs[0];
+  const blocked = task.status === "blocked" && task.blockedBy.length
+    ? `Bloquée par ${task.blockedBy.join(", ")} (${task.blockedBy.length > 1 ? "pas terminées" : "pas terminée"})` : "";
+  const jobState = job && (Object.hasOwn(LABEL, job.state) ? LABEL[job.state] : job.state);
+  const badge = job ? `<span class="plan-job" title="${esc(job.title)}">Codex · ${esc(jobState)} · ${esc(job.id.slice(0, 8))}${task.jobs.length > 1 ? ` · +${esc(task.jobs.length - 1)}` : ""}</span>` : "";
+  const face = `class="plan-task-face" data-plan-task="${esc(task.id)}" tabindex="${task.id === planFocusId ? "0" : "-1"}"`;
+  const text = `${planStatusHtml(task.status)}<span class="plan-task-title"><span class="plan-task-id">${esc(task.id)}</span> <strong>${esc(task.title)}</strong>${task.size ? ` <span class="plan-size">${esc(task.size)}</span>` : ""}</span>${badge}${blocked ? `<span class="plan-blocked-reason">${esc(blocked)}</span>` : ""}`;
+  const control = job ? `<button type="button" ${face} data-plan-job="${esc(job.id)}">${text}</button>` : `<div ${face}>${text}</div>`;
+  const deps = task.deps.map((id) => knownIds.has(id)
+    ? `<button type="button" class="plan-dependency" data-plan-dependency="${esc(id)}">dépend de ${esc(id)}</button>`
+    : `<span class="plan-dependency">dépend de ${esc(id)}</span>`).join("");
+  return `<li class="plan-card${task.status === "blocked" ? " plan-blocked" : ""}"${blocked ? ` title="${esc(blocked)}"` : ""}>${control}${deps ? `<div class="plan-dependencies">${deps}</div>` : ""}</li>`;
+}
+
+function planCheckpoints(checkpoints) {
+  if (!checkpoints.length) return "";
+  return `<ul class="plan-checkpoints">${checkpoints.map(({title, items}) => `<li class="plan-checkpoint"><h5><span aria-hidden="true">◆</span> Point de contrôle · ${esc(title)}</h5><ul>${items.map(({text, status}) => `<li>${planStatusHtml(status)} · ${esc(text)}</li>`).join("")}</ul></li>`).join("")}</ul>`;
+}
+
+function planTreeHtml(project, plan) {
+  const tasks = plan.phases.flatMap((phase) => phase.tasks);
+  const visible = (task) => planFilter === "all" || task.status === planFilter;
+  const visibleTasks = tasks.filter(visible);
+  if (!visibleTasks.some((task) => task.id === planFocusId)) planFocusId = visibleTasks[0]?.id ?? null;
+  const knownIds = new Set(tasks.map((task) => task.id));
+  const filters = Object.entries(PLAN_FILTERS).map(([key, label]) => {
+    const count = key === "all" ? tasks.length : tasks.filter((task) => task.status === key).length;
+    return `<button type="button" class="btn" data-plan-filter="${key}" aria-pressed="${key === planFilter}">${label} <span>(${esc(count)})</span></button>`;
+  }).join("");
+  const branches = plan.phases.map((phase) => {
+    const phaseTasks = phase.tasks.filter(visible);
+    const title = esc(phase.title);
+    const progress = planProgress(phase.tasks, "Progression · " + phase.title);
+    const checkpoints = planCheckpoints(phase.checkpoints);
+    const body = phaseTasks.length
+      ? `<div class="plan-phase-heading"><h4>${title}</h4>${progress}</div><ul class="plan-tasks">${phaseTasks.map((task) => planTaskHtml(task, knownIds)).join("")}</ul>${checkpoints}`
+      : `<details class="plan-phase-empty"><summary><strong>${title}</strong><span>Aucune tâche pour ce filtre.</span></summary>${checkpoints}</details>${progress}`;
+    return `<li class="plan-phase">${body}</li>`;
+  }).join("");
+  return `<div class="plan-filters" role="group" aria-label="Filtrer les tâches">${filters}</div>
+    <div class="plan-tree" id="planTree" role="region" aria-label="Organigramme du plan">
+      <div class="plan-organigram">
+        <div class="plan-root"><h3>${esc(project.name)}</h3>${plan.title ? `<p>${esc(plan.title)}</p>` : ""}
+          <time data-plan-updated="${esc(plan.updatedAt)}" datetime="${esc(plan.updatedAt)}">${esc(planUpdatedAt(plan.updatedAt))}</time>
+          ${planProgress(tasks, "Progression globale")}
+        </div>
+        ${branches ? `<ul class="plan-phases" aria-label="Phases">${branches}</ul>` : ""}
+      </div>
+    </div>`;
+}
+
+function renderPlan() {
+  const projects = planIndex.data;
+  const select = $("planProject");
+  $("planPicker").hidden = !projects?.length;
+  if (projects?.length) {
+    setHtml(select, projects.map(({key, name, hasPlan, done, total}) =>
+      `<option value="${esc(key)}">${esc(name)} · ${hasPlan ? `${esc(done)}/${esc(total)}` : "aucun plan"}</option>`).join(""));
+    select.value = planKey;
+  }
+
+  const entry = planDetails.get(planKey);
+  let html;
+  if (planIndex.error || entry?.error) {
+    html = '<p class="note" role="status">Impossible de charger le plan.</p><button type="button" class="btn" data-plan-retry>Réessayer</button>';
+  } else if (!projects || (planKey !== null && !entry?.data)) {
+    html = '<p class="note" role="status">Chargement du plan…</p>';
+  } else if (!projects.length) {
+    html = '<p class="note" role="status">Aucun projet.</p>';
+  } else if (!entry.data.plan) {
+    html = '<p class="note" role="status">Aucun plan : crée <code>tasks/todo.md</code> avec la skill <code>planning-and-task-breakdown</code>.</p>';
+  } else {
+    html = planTreeHtml(entry.data.project, entry.data.plan);
+  }
+  const origin = planContent.contains?.(document.activeElement) ? navigationTarget(document.activeElement) : null;
+  const scrollLeft = $("planTree")?.scrollLeft;
+  if (!setHtml(planContent, html)) return;
+  if (scrollLeft !== undefined && $("planTree")) $("planTree").scrollLeft = scrollLeft;
+  if (origin?.element.dataset?.planRetry !== undefined) {
+    refocus(planContent.querySelector("[data-plan-retry]") || (projects?.length ? select : $("planTab")));
+  } else if (origin) navigationRefocus(origin);
+}
+
+function writePlanKey(key) {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (params.get("plan") === key) return;
+  if (key === null) params.delete("plan"); else params.set("plan", key);
+  const hash = "#" + params.toString();
+  if (hash === location.hash) return;
+  if (globalThis.history?.replaceState) history.replaceState(null, "", hash);
+  else location.hash = hash;
+}
+
+function loadPlanResource(entry, path, force, accept = (data) => data) {
+  if (entry.loading || (!force && Date.now() - entry.at < 30000)) return;
+  entry.at = Date.now();
+  entry.loading = true;
+  return api(path).then((data) => {
+    entry.data = accept(data);
+    entry.error = false;
+  }).catch(() => {
+    entry.error = true;
+  }).finally(() => {
+    entry.loading = false;
+  });
+}
+
+async function refreshPlan(force = false) {
+  if (currentTab !== "plan" || document.hidden) return;
+  const listRequest = loadPlanResource(planIndex, "/api/plans", force && planIndex.error, planProjectList);
+  if (listRequest) await listRequest;
+  if (currentTab !== "plan" || document.hidden) return;
+  const projects = planIndex.data;
+  const previousKey = planKey;
+  if (projects && !planIndex.error) {
+    const requested = new URLSearchParams(location.hash.slice(1)).get("plan");
+    const project = projects.find(({key}) => key === requested) || projects[0];
+    planKey = project?.key ?? null;
+    if (planKey !== previousKey) {
+      planFilter = "all";
+      planFocusId = null;
+    }
+    writePlanKey(planKey);
+  }
+  if (listRequest || planKey !== previousKey) invalidate("plan");
+  if (planKey === null || planIndex.error) return;
+
+  const key = planKey;
+  if (!planDetails.has(key)) planDetails.set(key, {data:null, error:false, loading:false, at:-Infinity});
+  const entry = planDetails.get(key);
+  const detailRequest = loadPlanResource(entry, "/api/plans/" + encodeURIComponent(key), force && entry.error);
+  if (!detailRequest) return;
+  await detailRequest;
+  if (key === planKey) invalidate("plan");
+}
+
+function planProjectList({projects}) {
+  return [...projects].sort((a, b) => Number(b.hasPlan) - Number(a.hasPlan));
+}
+
+function setPlanTabStop(target) {
+  planFocusId = target.dataset.planTask;
+  for (const task of planContent.querySelectorAll("[data-plan-task]")) task.tabIndex = task === target ? 0 : -1;
+}
+
+function focusPlanTask(target) {
+  setPlanTabStop(target);
+  refocus(target);
+  target.scrollIntoView?.({block:"nearest", inline:"nearest"});
+}
+
+function followPlanDependency(id) {
+  const find = () => [...planContent.querySelectorAll("[data-plan-task]")].find((task) => task.dataset.planTask === id);
+  let target = find();
+  if (!target && planFilter !== "all") {
+    planFilter = "all";
+    renderPlan();
+    target = find();
+  }
+  if (!target) return;
+  focusPlanTask(target);
+  const card = target.closest(".plan-card");
+  planContent.querySelector(".plan-highlight")?.classList.remove("plan-highlight");
+  card.classList.add("plan-highlight");
+  clearTimeout(planHighlightTimer);
+  planHighlightTimer = setTimeout(() => card.classList.remove("plan-highlight"), 2000);
+}
+
+$("planProject").addEventListener("change", (event) => {
+  writePlanKey(event.target.value);
+  refreshPlan();
+});
+planContent.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const {planFilter:filter, planDependency, planJob, planRetry} = button.dataset;
+  if (filter !== undefined) {
+    planFilter = filter;
+    renderPlan();
+  } else if (planDependency !== undefined) {
+    followPlanDependency(planDependency);
+  } else if (planJob !== undefined) {
+    navigate({job:planJob, from:button});
+    if (!mobile()) $("detail").scrollIntoView?.({block:"nearest"});
+  } else if (planRetry !== undefined) {
+    refreshPlan(true);
+  }
+});
+planContent.addEventListener("focusin", (event) => {
+  if (event.target.dataset?.planTask !== undefined) setPlanTabStop(event.target);
+});
+planContent.addEventListener("keydown", (event) => {
+  const task = event.target;
+  if (task.dataset?.planTask === undefined) return;
+  const phases = [...planContent.querySelectorAll(".plan-phase")]
+    .map((phase) => [...phase.querySelectorAll("[data-plan-task]")]).filter((cards) => cards.length);
+  const column = phases.findIndex((cards) => cards.includes(task));
+  if (column < 0) return;
+  const row = phases[column].indexOf(task);
+  const adjacent = phases[column + (event.key === "ArrowLeft" ? -1 : 1)];
+  let next;
+  switch (event.key) {
+    case "ArrowUp": next = phases[column][row - 1]; break;
+    case "ArrowDown": next = phases[column][row + 1]; break;
+    case "ArrowLeft":
+    case "ArrowRight": next = adjacent?.[Math.min(row, adjacent.length - 1)]; break;
+    case "Home": next = phases[0][0]; break;
+    case "End": next = phases.at(-1).at(-1); break;
+    default: return;
+  }
+  event.preventDefault();
+  if (next) focusPlanTask(next);
+});
+registerView({id:"plan", tab:"plan", render:renderPlan, deps:["plan", "nav"],
+  clocks:{"data-plan-updated":(el) => planUpdatedAt(el.dataset.planUpdated)}});
+registerView({id:"plan-refresh", tab:"plan", render:refreshPlan, deps:["nav", "clock"]});
 function sessions() {
   return Array.isArray(overview?.sessions) ? overview.sessions.filter((s) => s && typeof s === "object") : [];
 }

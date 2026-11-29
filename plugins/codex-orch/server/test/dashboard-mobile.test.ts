@@ -73,11 +73,13 @@ test("dashboard navigateur : tuiles, onglets, identités, focus, thèmes et dét
     if(result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails));
     return result.result.value;
   };
-  const waitFor = async (expression: string) => {
-    const deadline = Date.now() + 5000;
-    while (!(await evaluate(expression))) {
-      assert.ok(Date.now() < deadline, "Condition navigateur non satisfaite : " + expression);
+  const waitFor = async (expression: string, setup = "") => {
+    const deadline = performance.now() + 5000;
+    let ready = await evaluate(`${setup}\n(${expression})`);
+    while (!ready) {
+      assert.ok(performance.now() < deadline, "Condition navigateur non satisfaite : " + expression);
       await new Promise((resolve) => setTimeout(resolve, 10));
+      ready = await evaluate(expression);
     }
   };
   const captureProject = async (name: string, width: number, theme: string) => {
@@ -242,9 +244,9 @@ test("dashboard navigateur : tuiles, onglets, identités, focus, thèmes et dét
   assert.equal(await evaluate('document.activeElement.dataset.historyFilter'),"p");
   await evaluate('document.querySelector("#recentAgents [data-agent-id]").focus(); jobs[1].title="Historique encore modifié"; renderHistory()');
   assert.equal(await evaluate('document.activeElement.dataset.agentId'),"task-1");
-  // Les assets de la prochaine fusion sont absents ici : error doit montrer le robot teinté.
-  await evaluate('document.querySelector("#recentAgents img").dispatchEvent(new Event("error"))');
-  assert.equal(await evaluate('getComputedStyle(document.querySelector("#recentAgents .mascot .agent-robot")).visibility'),"visible");
+  // Vérifier le repli dès la distribution de l'événement, avant qu'un rafraîchissement puisse remplacer la ligne.
+  await waitFor('getComputedStyle(document.querySelector("#recentAgents .mascot .agent-robot")).visibility === "visible"',
+    'document.querySelector("#recentAgents .mascot img").dispatchEvent(new Event("error"));');
   await evaluate('jobs[1].project={...jobs[1].project,name:"P"}; jobs[2].project={...jobs[2].project,name:"Projet au nom extrêmement long pour vérifier les ellipses"}; renderHistory()');
   await evaluate('document.querySelector("[data-history-filter=p]").click(); document.querySelector("[data-history-state=review]").click()');
   assert.equal(await evaluate('document.querySelectorAll("#recentAgents [data-agent-id]").length'),6);
@@ -359,25 +361,22 @@ test("dashboard navigateur : tuiles, onglets, identités, focus, thèmes et dét
   const historyPoint = await evaluate('(()=>{const r=document.querySelector("#historyPanel .agent-history-row").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,top:r.top}})()');
   const historyBackground = await evaluate('getComputedStyle(document.querySelector("#historyPanel .agent-history-row")).backgroundColor');
   await command("Input.dispatchMouseEvent",{type:"mouseMoved",x:historyPoint.x,y:historyPoint.y},sessionId);
-  await evaluate('new Promise(resolve=>setTimeout(resolve,220))');
+  await waitFor(`getComputedStyle(document.querySelector("#historyPanel .agent-history-row")).backgroundColor !== ${JSON.stringify(historyBackground)}`);
   assert.equal(await evaluate('getComputedStyle(document.querySelector("#historyPanel .agent-history-row")).transform'),"none");
   assert.equal(await evaluate('document.querySelector("#historyPanel .agent-history-row").getBoundingClientRect().top'),historyPoint.top);
-  assert.notEqual(await evaluate('getComputedStyle(document.querySelector("#historyPanel .agent-history-row")).backgroundColor'),historyBackground);
   await evaluate('selectTab("direct"); window.scrollTo(0,0)');
   const cardPoint=await evaluate('(()=>{const r=document.querySelector(".agent-card").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
   await command("Input.dispatchMouseEvent",{type:"mouseMoved",...cardPoint},sessionId);
-  await evaluate('new Promise(resolve=>setTimeout(resolve,220))');
-  assert.equal(await evaluate('new DOMMatrixReadOnly(getComputedStyle(document.querySelector(".agent-card")).transform).m42'),-2);
+  await waitFor('new DOMMatrixReadOnly(getComputedStyle(document.querySelector(".agent-card")).transform).m42 === -2');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".agent-card")).borderLeftWidth'),"1px");
   await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]},sessionId);
-  assert.equal(await evaluate('getComputedStyle(document.querySelector(".agent-card")).transform'),"none");
+  await waitFor('getComputedStyle(document.querySelector(".agent-card")).transform === "none"');
   assert.equal(await evaluate('getComputedStyle(document.querySelector(".decision-light")).animationName'),"none");
   await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]},sessionId);
   const buttonPoint=await evaluate('(()=>{const r=document.querySelector("#liveTab").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
   await command("Input.dispatchMouseEvent",{type:"mouseMoved",...buttonPoint},sessionId);
   await command("Input.dispatchMouseEvent",{type:"mousePressed",button:"left",clickCount:1,...buttonPoint},sessionId);
-  await evaluate('new Promise(resolve=>setTimeout(resolve,220))');
-  assert.equal(await evaluate('new DOMMatrixReadOnly(getComputedStyle(document.querySelector("#liveTab")).transform).m42'),1);
+  await waitFor('new DOMMatrixReadOnly(getComputedStyle(document.querySelector("#liveTab")).transform).m42 === 1');
   await command("Input.dispatchMouseEvent",{type:"mouseReleased",button:"left",clickCount:1,...buttonPoint},sessionId);
   await command("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]},sessionId);
   await evaluate('selectTab("historique")');

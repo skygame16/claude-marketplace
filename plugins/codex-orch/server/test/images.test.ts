@@ -3,10 +3,59 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
-import { listImageThreads, readImage } from "../src/images.ts";
+import { imageDimensions, listImageThreads, readImage } from "../src/images.ts";
 import { loadConfig } from "../src/config.ts";
 import { createDashboardServer, TOKEN_HEADER } from "../src/dashboard.ts";
 import { PAGE_CSP } from "../src/access.ts";
+
+const png = Buffer.from(
+  "89504e470d0a1a0a0000000d4948445200000002000000010806000000f4227f8a" +
+  "00000014494441547801010900f6ff00ff0000ff0000ffff0ff903fda62e70510000000049454e44ae426082",
+  "hex",
+);
+
+function webpHeader(chunk: string, payload: Buffer): Buffer {
+  const buffer = Buffer.alloc(20 + payload.length + (payload.length % 2));
+  buffer.write("RIFF", 0);
+  buffer.writeUInt32LE(buffer.length - 8, 4);
+  buffer.write("WEBP", 8);
+  buffer.write(chunk, 12);
+  buffer.writeUInt32LE(payload.length, 16);
+  payload.copy(buffer, 20);
+  return buffer;
+}
+
+test("dimensions : PNG, JPEG et variantes WebP", () => {
+  const sof0 = Buffer.from("ffc0000b080102030401011100", "hex");
+  const sof2 = Buffer.from(sof0);
+  sof2[1] = 0xc2;
+  const baseline = Buffer.concat([Buffer.from("ffd8ffe000064a464946", "hex"), sof0]);
+  const progressive = Buffer.concat([Buffer.from("ffd8ffff01ffd0ff", "hex"), sof2]);
+  const vp8 = webpHeader("VP8 ", Buffer.from("1000009d012a04c30281", "hex"));
+  const lossless = Buffer.alloc(5);
+  lossless[0] = 0x2f;
+  lossless.writeUInt32LE(0x0303 | (0x0101 << 14) | (1 << 28), 1);
+  const vp8l = webpHeader("VP8L", lossless);
+  const vp8x = webpHeader("VP8X", Buffer.from("00000000030201060504", "hex"));
+
+  const fixtures = [
+    { format: "png", buffer: png.subarray(0, 33), width: 2, height: 1 },
+    { format: "jpeg", buffer: baseline, width: 0x0304, height: 0x0102 },
+    { format: "jpeg", buffer: progressive, width: 0x0304, height: 0x0102 },
+    { format: "webp", buffer: vp8, width: 0x0304, height: 0x0102 },
+    { format: "webp", buffer: vp8l.subarray(0, 25), width: 0x0304, height: 0x0102 },
+    { format: "webp", buffer: vp8x, width: 0x010204, height: 0x040507 },
+  ] as const;
+  for (const { format, buffer, width, height } of fixtures) {
+    assert.deepEqual(imageDimensions(buffer, format), { width, height });
+    for (let length = 0; length < buffer.length; length++) {
+      assert.equal(imageDimensions(buffer.subarray(0, length), format), undefined);
+    }
+    const invalid = Buffer.from(buffer);
+    invalid[0] ^= 0x80;
+    assert.equal(imageDimensions(invalid, format), undefined);
+  }
+});
 
 const thread = "12345678-1234-1234-1234-123456789abc", other = "abcdefab-1234-1234-1234-123456789abc";
 test("images : liste, sécurité, authentification, cache et jointure", async (t) => {
@@ -25,7 +74,8 @@ test("images : liste, sécurité, authentification, cache et jointure", async (t
   };
   write(folder, "old.png", 100); write(folder, "new.webp", 200); write(folder, "photo.jpg", 150); write(folder, "photo.jpeg", 160);
   write(folder, "secret.txt", 500); write(folder, "unsafe.svg", 500);
-  write(path.join(root, other), "latest.png", 300);
+  const latest = path.join(root, other, "latest.png");
+  fs.writeFileSync(latest, png); fs.utimesSync(latest, 300, 300);
   fs.mkdirSync(path.join(folder, "directory.png"));
   await t.test("liens symboliques ignorés", (st) => {
     try { fs.symlinkSync(path.join(root, other), path.join(root, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), process.platform === "win32" ? "junction" : "dir"); }
@@ -37,6 +87,9 @@ test("images : liste, sécurité, authentification, cache et jointure", async (t
   const list = listImageThreads();
   assert.deepEqual(list.map((entry) => entry.thread), [other, thread]);
   assert.deepEqual(list[1].images.map((image) => image.name), ["new.webp", "photo.jpeg", "photo.jpg", "old.png"]);
+  assert.deepEqual(list[0].images[0], { name: "latest.png", size: png.length, mtime: 300_000, format: "png", width: 2, height: 1 });
+  assert.deepEqual(list[1].images.map((image) => image.format), ["webp", "jpeg", "jpeg", "png"]);
+  assert.deepEqual(list[1].images[0], { name: "new.webp", size: 13, mtime: 200_000, format: "webp" });
   assert.equal(list[1].images[0].size, 13); assert.equal(listImageThreads(), list);
   assert.throws(() => readImage(thread, "..png"));
   const home = path.join(dir, "orch"), jobDir = path.join(home, "jobs", "image-job"); fs.mkdirSync(jobDir, {recursive:true});
@@ -52,6 +105,8 @@ test("images : liste, sécurité, authentification, cache et jointure", async (t
   for (const route of ["/api/images", `/api/images/${thread}/old.png`]) assert.equal((await fetch(base + route)).status, 403);
   const response = await fetch(base + "/api/images", {headers}); assert.equal(response.status, 200);
   const entries = await response.json(); assert.equal(entries[0].job, null);
+  assert.deepEqual(entries[0].images, list[0].images);
+  assert.deepEqual(entries[1].images, list[1].images);
   assert.equal(entries[1].job.jobId, "image-job"); assert.equal(entries[1].job.title, "Image title");
   assert.equal(entries[1].job.claudeSession.name, "Session photo"); assert.equal(entries[1].job.project.root, dir);
   for (const [name, type] of [["old.png","image/png"],["photo.jpg","image/jpeg"],["photo.jpeg","image/jpeg"],["new.webp","image/webp"]]) {

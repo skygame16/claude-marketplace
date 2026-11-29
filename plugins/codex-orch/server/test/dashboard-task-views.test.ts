@@ -33,6 +33,22 @@ function job(id: string, state = "merged", project = "p", incomplete = false) {
   return {...value,facts:jobFacts(value as any)};
 }
 
+test("détail : miniatures de la session triées de la plus récente à la plus ancienne", () => {
+  const {run} = client();
+  const html = run(`imageThreads=[
+    {thread:"session", images:[{name:"ancienne.png",mtime:100},{name:"récente.png",mtime:200}]},
+    {thread:"other", images:[{name:"autre.png",mtime:300}]},
+    {thread:"empty", images:[]}
+  ]; detailImagesHtml({sessionId:"session"})`);
+  assert.match(html, /^<section class="detail-images"><h3>Images<\/h3><div class="image-grid">/);
+  assert.match(html, /class="image-thumb"[^>]+data-image-name="récente.png" tabindex="0"/);
+  assert.match(html, /class="image-thumb"[^>]+data-image-name="ancienne.png" tabindex="-1"/);
+  assert.ok(html.indexOf("récente.png") < html.indexOf("ancienne.png"));
+  assert.doesNotMatch(html, /autre\.png/);
+  assert.equal(run('detailImagesHtml({sessionId:"missing"})'), "");
+  assert.equal(run('detailImagesHtml({sessionId:"empty"})'), "");
+});
+
 test("historique : projet et groupe serveur se combinent, totaux et valeurs absentes restent exacts", () => {
   const c = client();
   c.context.fixture = [job("fusion"),job("review","done"),job("other","done","q"),job("active","running"),job("unknown","failed","p",true)];

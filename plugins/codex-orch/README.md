@@ -141,6 +141,13 @@ En plus des jobs, la page affiche :
 - **le modèle et l'effort** de chaque job (puce modèle, jauge d'effort à 5 crans, palier, remontée, modèle de repli) et le modèle de chaque session Claude ;
 - **des alertes du navigateur** (bouton cloche) : job à valider ou en échec, session qui attend une action, quota sous 20 % puis 5 % restant.
 
+**Onglet Plan** : pour chaque projet connu, le tableau de bord lit `tasks/todo.md` (en lecture seule, sous la racine du projet, sans lien symbolique, 256 Ko au plus) et l'affiche en organigramme projet → phases → tâches :
+
+- le format est celui de la skill `planning-and-task-breakdown` : un titre `## Phase …` par phase, une case par tâche (`- [ ] **T3 — titre** · M · dépend de : T2`) et des titres `### Point de contrôle` ;
+- `[x]` = terminée, `[~]` = en cours, `[ ]` = à faire, `[-]` = abandonnée. Une tâche à faire dont une dépendance n'est pas terminée est affichée **bloquée** ;
+- un job est relié à la tâche si son titre ou le nom de son spec contient l'identifiant (`T3`, sur un mot entier : `T1` ne correspond pas à `T12`). Un job actif fait passer la tâche en « en cours » ;
+- la skill `orchestrate` met l'identifiant dans le titre du spec et tient les cases à jour. Le tableau de bord n'écrit jamais dans le dépôt.
+
 **Web app** : la page est installable (manifeste + service worker ; l'API n'est jamais mise en cache). Le plus pratique est de l'installer depuis l'adresse distante Cloudflare, qui marche sur PC comme sur téléphone.
 
 D'où viennent les quotas :
@@ -347,6 +354,19 @@ Il existe aussi un test de bout en bout avec le **vrai** Codex. Il consomme du q
 ```bash
 cd server && node test/e2e-real.mjs [dossier]
 ```
+
+## Publier une version
+
+Depuis `plugins/codex-orch/server`, sur `main` avec un dépôt propre, vérifie les étapes puis lance la publication avec une version supérieure à celle du plugin.
+
+```bash
+npm run release -- 0.15.0 --dry-run
+npm run release -- 0.15.0
+```
+
+Le script compile et teste le serveur, crée le commit et valide le zip avec Claude Code et un démarrage MCP. Le zip est placé à côté du dépôt par défaut. Utilise `--out <dossier>` pour choisir sa destination. Sous Windows, les anciens zips sont envoyés à la Corbeille après validation du nouveau. Sur les autres systèmes, `zip` et `unzip` sont requis.
+
+Ajoute `--push` à la commande de publication pour pousser `main`, mettre à jour le plugin installé et vérifier la version du tableau de bord. Après une publication locale, le script affiche la commande Git à lancer pour pousser le commit.
 
 ## Mesure sur le dépôt exemple (13/11/2026, codex 0.169.0, gpt-6.1-sol, effort medium, Windows 11)
 

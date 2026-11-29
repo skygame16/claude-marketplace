@@ -2,8 +2,8 @@ import { createRequire as __cr } from 'node:module'; const require = __cr(import
 
 // src/dashboard-main.ts
 import crypto2 from "node:crypto";
-import fs16 from "node:fs";
-import path18 from "node:path";
+import fs18 from "node:fs";
+import path20 from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // src/config.ts
@@ -693,9 +693,9 @@ function assembleDashboard(dir2 = path6.dirname(fileURLToPath(import.meta.url)))
 }
 
 // src/dashboard.ts
-import fs15 from "node:fs";
+import fs16 from "node:fs";
 import http from "node:http";
-import path17 from "node:path";
+import path18 from "node:path";
 import { createHash } from "node:crypto";
 import { gzipSync as gzipSync2 } from "node:zlib";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
@@ -1443,10 +1443,10 @@ var SECURITY_HEADERS = {
   "x-frame-options": "DENY"
 };
 var PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'";
-function tokenOk(given, token2) {
+function tokenOk(given, token) {
   if (typeof given !== "string" || !given) return false;
   const a = Buffer.from(given);
-  const b = Buffer.from(token2);
+  const b = Buffer.from(token);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 async function authorize(req, cfg2, opts) {
@@ -1517,9 +1517,9 @@ async function publicKey(url, kid, now) {
     throw error;
   }
 }
-async function verifyAccessJwt(token2, opts) {
+async function verifyAccessJwt(token, opts) {
   if (!/^[a-z0-9-]+$/i.test(opts.team) || !opts.aud) throw new Error("Configuration Cloudflare Access incompl\xE8te");
-  const parts = token2.split(".");
+  const parts = token.split(".");
   if (parts.length !== 3 || parts.some((p) => !/^[a-zA-Z0-9_-]+$/.test(p))) throw new Error("JWT Access invalide");
   const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
   const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
@@ -1816,7 +1816,7 @@ function jobDetailView(cfg2, id, sessions) {
 function jobsView(cfg2, sessions) {
   const listed = listJobs(cfg2);
   const live = new Set(listed.map((j) => jobDir(cfg2, j.id)));
-  for (const cache5 of [metadataCache, changesCache]) for (const dir2 of cache5.keys()) if (!live.has(dir2)) cache5.delete(dir2);
+  for (const cache6 of [metadataCache, changesCache]) for (const dir2 of cache6.keys()) if (!live.has(dir2)) cache6.delete(dir2);
   for (const archive of archiveTails.keys()) if (!live.has(path13.dirname(archive))) archiveTails.delete(archive);
   const identities = projectIdentities(cfg2, sessions, listed);
   return listed.map((job) => jobView(cfg2, job, sessions, identities));
@@ -1919,11 +1919,11 @@ function pointsSince(state, provider, window2, sinceMs) {
 }
 function forecast(points, now) {
   const ordered = points.filter((p) => valid(p) && p.t <= now).sort((a, b) => a.t - b.t);
-  const last2 = ordered.at(-1);
-  if (!last2 || last2.r !== null && last2.r * 1e3 <= now) return null;
+  const last = ordered.at(-1);
+  if (!last || last.r !== null && last.r * 1e3 <= now) return null;
   let start = ordered.length - 1;
-  while (start > 0 && ordered[start - 1].r === last2.r) start--;
-  const recent = ordered.slice(start).filter((p) => p.t >= now - (last2.w === "5h" ? 2 * 36e5 : DAY));
+  while (start > 0 && ordered[start - 1].r === last.r) start--;
+  const recent = ordered.slice(start).filter((p) => p.t >= now - (last.w === "5h" ? 2 * 36e5 : DAY));
   if (recent.length < 3) return null;
   const meanX = recent.reduce((sum, p) => sum + (p.t - now), 0) / recent.length;
   const meanY = recent.reduce((sum, p) => sum + p.u, 0) / recent.length;
@@ -1931,7 +1931,7 @@ function forecast(points, now) {
   const slope = recent.reduce((sum, p) => sum + (p.t - now - meanX) * (p.u - meanY), 0) / variance;
   if (!Number.isFinite(slope) || slope <= 0) return null;
   const at = now + meanX + (100 - meanY) / slope;
-  return Number.isFinite(at) && (last2.r === null || at <= last2.r * 1e3) ? Math.max(now, Math.round(at)) : null;
+  return Number.isFinite(at) && (last.r === null || at <= last.r * 1e3) ? Math.max(now, Math.round(at)) : null;
 }
 function quotaOverview(home, now = Date.now()) {
   const state = loadHistory(home, false);
@@ -1994,6 +1994,18 @@ function readState(cfg2) {
     return void 0;
   }
 }
+async function healthy(info) {
+  if (!isAlive(info.pid)) return false;
+  try {
+    const r = await fetch(`http://127.0.0.1:${info.port}/api/health`, {
+      headers: { [TOKEN_HEADER]: info.token },
+      signal: AbortSignal.timeout(1500)
+    });
+    return r.ok && (await r.json()).pid === info.pid;
+  } catch {
+    return false;
+  }
+}
 
 // src/images.ts
 import fs14 from "node:fs";
@@ -2001,8 +2013,88 @@ import os5 from "node:os";
 import path16 from "node:path";
 var THREAD = /^[0-9a-f-]{36}$/;
 var FILE = /^[A-Za-z0-9._-]+\.(png|jpe?g|webp)$/;
+var MAX_HEADER_SIZE = 64 * 1024;
+var PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+var JPEG_SOF = /* @__PURE__ */ new Set([192, 193, 194, 195, 197, 198, 199, 201, 202, 203, 205, 206, 207]);
+var dimensionsCache = /* @__PURE__ */ new Map();
 var cache4;
 var rootPath = () => path16.resolve(process.env.CODEX_HOME || path16.join(os5.homedir(), ".codex"), "generated_images");
+function imageDimensions(buffer, format) {
+  if (format === "png") {
+    if (buffer.length < 33 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE) || buffer.readUInt32BE(8) !== 13 || buffer.toString("latin1", 12, 16) !== "IHDR") return;
+    const width = buffer.readUInt32BE(16);
+    const height = buffer.readUInt32BE(20);
+    if (width && height && width <= 2147483647 && height <= 2147483647) return { width, height };
+    return;
+  }
+  if (format === "jpeg") {
+    if (buffer.length < 2 || buffer.readUInt16BE(0) !== 65496) return;
+    let offset = 2;
+    while (offset < buffer.length && buffer[offset] === 255) {
+      while (offset < buffer.length && buffer[offset] === 255) offset++;
+      if (offset === buffer.length) return;
+      const marker = buffer[offset++];
+      if (marker === 1 || marker >= 208 && marker <= 215) continue;
+      if (marker === 0 || marker === 216 || marker === 217 || marker === 218 || offset + 2 > buffer.length) return;
+      const length = buffer.readUInt16BE(offset);
+      if (length < 2 || offset + length > buffer.length) return;
+      if (JPEG_SOF.has(marker)) {
+        if (length < 7) return;
+        const height = buffer.readUInt16BE(offset + 3);
+        const width = buffer.readUInt16BE(offset + 5);
+        if (width && height) return { width, height };
+        return;
+      }
+      offset += length;
+    }
+    return;
+  }
+  if (buffer.length < 20 || buffer.toString("latin1", 0, 4) !== "RIFF" || buffer.toString("latin1", 8, 12) !== "WEBP") return;
+  const chunkSize = buffer.readUInt32LE(16);
+  if (12 + chunkSize + chunkSize % 2 > buffer.readUInt32LE(4)) return;
+  switch (buffer.toString("latin1", 12, 16)) {
+    case "VP8 ": {
+      if (chunkSize < 10 || buffer.length < 30 || (buffer[20] & 1) !== 0 || buffer.readUIntBE(23, 3) !== 10289450) return;
+      const width = buffer.readUInt16LE(26) & 16383;
+      const height = buffer.readUInt16LE(28) & 16383;
+      if (width && height) return { width, height };
+      return;
+    }
+    case "VP8L": {
+      if (chunkSize < 5 || buffer.length < 25 || buffer[20] !== 47) return;
+      const bits = buffer.readUInt32LE(21);
+      if (bits >>> 29) return;
+      return { width: (bits & 16383) + 1, height: (bits >>> 14 & 16383) + 1 };
+    }
+    case "VP8X":
+      if (chunkSize !== 10 || buffer.length < 30) return;
+      return { width: buffer.readUIntLE(24, 3) + 1, height: buffer.readUIntLE(27, 3) + 1 };
+  }
+}
+function readDimensions(file, stat, format) {
+  const cached = dimensionsCache.get(file);
+  if (cached?.mtime === stat.mtimeMs && cached.size === stat.size) return cached.dimensions;
+  let dimensions;
+  try {
+    const buffer = Buffer.alloc(Math.min(MAX_HEADER_SIZE, stat.size));
+    const fd = fs14.openSync(file, "r");
+    try {
+      let offset = 0;
+      while (offset < buffer.length) {
+        const bytesRead = fs14.readSync(fd, buffer, offset, buffer.length - offset, offset);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      if (offset === buffer.length) dimensions = imageDimensions(buffer, format);
+    } finally {
+      fs14.closeSync(fd);
+    }
+  } catch {
+    dimensions = void 0;
+  }
+  dimensionsCache.set(file, { mtime: stat.mtimeMs, size: stat.size, dimensions });
+  return dimensions;
+}
 function safeFile(thread, name) {
   const root = rootPath();
   if (thread !== void 0 && !THREAD.test(thread) || name !== void 0 && (!FILE.test(name) || name.includes(".."))) throw Error("Image invalide");
@@ -2026,10 +2118,13 @@ function listImageThreads() {
       try {
         const images = [];
         for (const name of fs14.readdirSync(safeFile(thread))) {
-          if (!FILE.test(name) || name.includes("..")) continue;
+          const extension = FILE.exec(name)?.[1];
+          if (!extension || name.includes("..")) continue;
           try {
-            const stat = fs14.lstatSync(safeFile(thread, name));
-            images.push({ name, size: stat.size, mtime: stat.mtimeMs });
+            const file = safeFile(thread, name);
+            const stat = fs14.lstatSync(file);
+            const format = extension === "jpg" ? "jpeg" : extension;
+            images.push({ name, size: stat.size, mtime: stat.mtimeMs, format, ...readDimensions(file, stat, format) });
           } catch {
           }
         }
@@ -2049,6 +2144,169 @@ function readImage(thread, name) {
   const data = fs14.readFileSync(file);
   const types = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
   return { data, type: types[path16.extname(name).slice(1)] };
+}
+
+// src/plans.ts
+import fs15 from "node:fs";
+import path17 from "node:path";
+var marks = { " ": "todo", "~": "doing", x: "done", "-": "dropped" };
+function parseTask(text, status, line) {
+  const heading = /^\*\*([A-Za-z]+\d+[a-z]?)\s*[—–:-]\s*(.+?)\*\*(.*)$/.exec(text);
+  const [lead, ...segments] = (heading?.[3] ?? text).split(" \xB7 ");
+  const task = { id: heading?.[1] ?? `L${line}`, title: (heading?.[2] ?? lead).trim(), status, deps: [], line };
+  const note = heading && lead.trim().replace(/^—\s*/, "");
+  if (note) task.note = note;
+  for (const segment of segments) {
+    const field = segment.trim();
+    const size = /^(XS|XL|S|M|L)\b/.exec(field);
+    if (size) task.size ??= size[1];
+    const dependency = /^dépend\s+de\b\s*:?\s*(.*)$/i.exec(field);
+    if (dependency) task.deps.push(...dependency[1].match(/\b[A-Z]+\d+[a-z]?\b/g) ?? []);
+  }
+  return task;
+}
+function parsePlan(source2, updatedAt) {
+  const plan = { updatedAt, phases: [] };
+  let phase;
+  let implicit;
+  let checkpoint;
+  const newPhase = (title) => {
+    const next = { title, tasks: [], checkpoints: [] };
+    plan.phases.push(next);
+    return next;
+  };
+  const lines = source2.replace(/^\uFEFF/, "").split(/\r?\n/);
+  for (const [index, line] of lines.entries()) {
+    const heading = /^(#{1,3})[ \t]+(.+)$/.exec(line);
+    if (heading) {
+      const title = heading[2].trim().replace(/[ \t]+#+$/, "");
+      if (heading[1] === "#") plan.title ??= title;
+      if (heading[1] === "##") {
+        phase = newPhase(title);
+        checkpoint = void 0;
+      }
+      if (heading[1] === "###") {
+        checkpoint = void 0;
+        if (/point\s+de\s+controle/i.test(title.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), ""))) {
+          phase ??= implicit = newPhase("Plan");
+          checkpoint = { title, items: [] };
+          phase.checkpoints.push(checkpoint);
+        }
+      }
+      continue;
+    }
+    const item = /^[-*][ \t]+\[([xX~ -])\](?:[ \t]+(.*))?$/.exec(line);
+    if (!item) continue;
+    const status = marks[item[1].toLowerCase()];
+    const text = (item[2] ?? "").trim();
+    phase ??= implicit = newPhase("Plan");
+    if (checkpoint) checkpoint.items.push({ text, status });
+    else phase.tasks.push(parseTask(text, status, index + 1));
+  }
+  if (implicit && plan.title) implicit.title = plan.title;
+  return plan;
+}
+var MAX_PLAN_BYTES = 256 * 1024;
+var MAX_CACHED_PLANS = 200;
+var cache5 = /* @__PURE__ */ new Map();
+function readProjectPlan(root) {
+  const base = path17.resolve(root);
+  const tasks = path17.join(base, "tasks");
+  const file = path17.resolve(tasks, "todo.md");
+  const relative = path17.relative(base, file);
+  if (!relative || path17.isAbsolute(relative) || relative.split(path17.sep).includes("..")) return null;
+  try {
+    if (!fs15.lstatSync(tasks).isDirectory()) return null;
+    const stat = fs15.lstatSync(file);
+    if (!stat.isFile() || stat.size > MAX_PLAN_BYTES) return null;
+    const cached = cache5.get(file);
+    if (cached?.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.plan;
+    const fd = fs15.openSync(file, fs15.constants.O_RDONLY | (fs15.constants.O_NOFOLLOW ?? 0));
+    let source2;
+    try {
+      const opened = fs15.fstatSync(fd);
+      if (!opened.isFile() || opened.dev !== stat.dev || opened.ino !== stat.ino || opened.size !== stat.size || opened.mtimeMs !== stat.mtimeMs) return null;
+      const buffer = Buffer.allocUnsafe(stat.size + 1);
+      let length = 0;
+      while (length < buffer.length) {
+        const count = fs15.readSync(fd, buffer, length, buffer.length - length, null);
+        if (count === 0) break;
+        length += count;
+      }
+      if (length !== stat.size) return null;
+      source2 = buffer.toString("utf8", 0, length);
+    } finally {
+      fs15.closeSync(fd);
+    }
+    const plan = parsePlan(source2, stat.mtime.toISOString());
+    plan.createdAt = new Date(Math.min(stat.birthtimeMs || stat.mtimeMs, stat.mtimeMs)).toISOString();
+    if (!cache5.has(file) && cache5.size >= MAX_CACHED_PLANS) cache5.delete(cache5.keys().next().value);
+    cache5.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, plan });
+    return plan;
+  } catch {
+    return null;
+  }
+}
+function knownProjects(cfg2, sessions) {
+  const jobs = jobsView(cfg2, sessions);
+  const projects = /* @__PURE__ */ new Map();
+  for (const { project } of [...jobs, ...sessionsView(cfg2, sessions)]) projects.set(project.key, project);
+  return { jobs, projects };
+}
+function publicProject({ key, name, hue, mascot, kind }) {
+  return { key, name, hue, mascot, kind };
+}
+function planWithJobs(project, jobs) {
+  const plan = readProjectPlan(project.root);
+  if (!plan) return null;
+  const projectJobs = jobs.filter((job) => job.project.key === project.key);
+  const marksById = new Map(plan.phases.flatMap((phase) => phase.tasks.map((task) => [task.id.toLowerCase(), task.status])));
+  return {
+    ...plan,
+    phases: plan.phases.map((phase) => ({
+      ...phase,
+      tasks: phase.tasks.map((task) => {
+        const pattern = new RegExp(`(^|[^A-Za-z0-9])${task.id}(?![A-Za-z0-9])`, "i");
+        const current = (job) => task.status !== "todo" || ACTIVE.includes(job.state) || !plan.createdAt || Date.parse(job.createdAt) >= Date.parse(plan.createdAt);
+        const linked = /^L\d+$/.test(task.id) ? [] : projectJobs.filter((job) => (pattern.test(job.title ?? "") || pattern.test(job.spec)) && current(job));
+        const mark = task.status;
+        let status = mark;
+        let blockedBy = [];
+        if (mark !== "done" && mark !== "dropped") {
+          if (mark === "doing" || linked.some((job) => ACTIVE.includes(job.state))) status = "doing";
+          else {
+            blockedBy = task.deps.filter((id) => {
+              const dependency = marksById.get(id.toLowerCase());
+              return dependency === "todo" || dependency === "doing";
+            });
+            if (blockedBy.length) status = "blocked";
+          }
+        }
+        return { ...task, mark, status, blockedBy, jobs: linked.map(({ id, state, title, spec }) => ({ id, state, title: title ?? spec })) };
+      })
+    }))
+  };
+}
+function plansView(cfg2, sessions) {
+  const { jobs, projects } = knownProjects(cfg2, sessions);
+  const summaries = [...projects.values()].map((project) => {
+    const plan = planWithJobs(project, jobs);
+    const counts = { done: 0, doing: 0, todo: 0, blocked: 0, dropped: 0, total: 0 };
+    for (const phase of plan?.phases ?? []) {
+      for (const task of phase.tasks) {
+        counts[task.status]++;
+        counts.total++;
+      }
+    }
+    return { ...publicProject(project), hasPlan: plan !== null, ...counts };
+  });
+  return { projects: summaries.sort((a, b) => Number(b.hasPlan) - Number(a.hasPlan) || a.name.localeCompare(b.name)) };
+}
+function planDetailView(cfg2, sessions, key) {
+  const { jobs, projects } = knownProjects(cfg2, sessions);
+  const project = projects.get(key);
+  if (!project) return null;
+  return { project: publicProject(project), plan: planWithJobs(project, jobs) };
 }
 
 // src/dashboard.ts
@@ -2079,15 +2337,15 @@ var pageCache;
 function page() {
   if (!pageCache) {
     const self = fileURLToPath3(import.meta.url);
-    const dir2 = path17.dirname(self);
-    pageCache = path17.extname(self) === ".ts" ? assembleDashboard(path17.join(dir2, "dashboard")) : fs15.readFileSync(path17.join(dir2, "dashboard.html"), "utf8");
+    const dir2 = path18.dirname(self);
+    pageCache = path18.extname(self) === ".ts" ? assembleDashboard(path18.join(dir2, "dashboard")) : fs16.readFileSync(path18.join(dir2, "dashboard.html"), "utf8");
   }
   return pageCache;
 }
-function send(res, code, body, type = "application/json; charset=utf-8", cache5 = "no-store") {
+function send(res, code, body, type = "application/json; charset=utf-8", cache6 = "no-store") {
   let data = Buffer.isBuffer(body) || typeof body === "string" ? body : JSON.stringify(body);
   if (type.startsWith("application/json")) {
-    cache5 = "private, no-cache";
+    cache6 = "private, no-cache";
     const etag = `"${createHash("sha1").update(data).digest("hex")}"`;
     res.setHeader("etag", etag);
     res.setHeader("vary", "accept-encoding");
@@ -2106,7 +2364,7 @@ function send(res, code, body, type = "application/json; charset=utf-8", cache5 
   }
   res.writeHead(code, {
     "content-type": type,
-    "cache-control": cache5,
+    "cache-control": cache6,
     ...SECURITY_HEADERS
   });
   res.end(data);
@@ -2151,10 +2409,10 @@ function createDashboardServer(cfg2, opts) {
     recordQuota(cfg2.home, "chatgpt", newest(readCodexLimits(), lastCodexRefresh));
   };
   sampleQuotas();
-  const server2 = http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     opts.onActivity?.();
     try {
-      const port = server2.address()?.port;
+      const port = server.address()?.port;
       const access = await authorize(req, config, { token: opts.token, port });
       if ("deny" in access) return send(res, access.deny, { error: access.reason });
       const rawPath = (req.url ?? "/").split("?")[0];
@@ -2167,11 +2425,11 @@ function createDashboardServer(cfg2, opts) {
         return send(res, 200, page(), "text/html; charset=utf-8");
       }
       if (req.method === "GET" && url.pathname === "/manifest.webmanifest") {
-        return send(res, 200, fs15.readFileSync(path17.join(path17.dirname(fileURLToPath3(import.meta.url)), "manifest.webmanifest")), "application/manifest+json");
+        return send(res, 200, fs16.readFileSync(path18.join(path18.dirname(fileURLToPath3(import.meta.url)), "manifest.webmanifest")), "application/manifest+json");
       }
       if (req.method === "GET" && url.pathname === "/sw.js") {
         res.setHeader("Service-Worker-Allowed", "/");
-        const script = fs15.readFileSync(path17.join(path17.dirname(fileURLToPath3(import.meta.url)), "sw.js"), "utf8");
+        const script = fs16.readFileSync(path18.join(path18.dirname(fileURLToPath3(import.meta.url)), "sw.js"), "utf8");
         return send(res, 200, script.replace("__PLUGIN_VERSION__", encodeURIComponent(pluginVersion())), "text/javascript", "no-cache");
       }
       if (req.method === "GET" && url.pathname.startsWith("/assets/")) {
@@ -2180,11 +2438,11 @@ function createDashboardServer(cfg2, opts) {
         if (!asset) return send(res, 404, { error: "Introuvable" });
         const types = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", svg: "image/svg+xml", woff2: "font/woff2" };
         try {
-          const file = path17.join(path17.dirname(fileURLToPath3(import.meta.url)), "dashboard-assets", name);
-          const stat = fs15.statSync(file), etag = `"${stat.size.toString(36)}-${Math.trunc(stat.mtimeMs).toString(36)}"`;
+          const file = path18.join(path18.dirname(fileURLToPath3(import.meta.url)), "dashboard-assets", name);
+          const stat = fs16.statSync(file), etag = `"${stat.size.toString(36)}-${Math.trunc(stat.mtimeMs).toString(36)}"`;
           res.setHeader("etag", etag);
           if (req.headers["if-none-match"] === etag) return send(res, 304, "", types[asset[2]], "no-cache");
-          return send(res, 200, fs15.readFileSync(file), types[asset[2]], "no-cache");
+          return send(res, 200, fs16.readFileSync(file), types[asset[2]], "no-cache");
         } catch (error) {
           if (["ENOENT", "ENOTDIR", "EISDIR"].includes(error.code ?? "")) return send(res, 404, { error: "Introuvable" });
           throw error;
@@ -2216,6 +2474,21 @@ function createDashboardServer(cfg2, opts) {
         } catch {
           return send(res, 404, { error: "Image introuvable" });
         }
+      }
+      if (req.method === "GET" && url.pathname === "/api/plans") {
+        return send(res, 200, plansView(cfg2, await listClaudeSessions(cfg2.home)));
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/api/plans/")) {
+        const encoded = url.pathname.slice("/api/plans/".length);
+        if (!encoded || encoded.includes("/")) return send(res, 404, { error: "Projet introuvable" });
+        let key;
+        try {
+          key = decodeURIComponent(encoded);
+        } catch {
+          return send(res, 404, { error: "Projet introuvable" });
+        }
+        const detail = planDetailView(cfg2, await listClaudeSessions(cfg2.home), key);
+        return detail ? send(res, 200, detail) : send(res, 404, { error: "Projet introuvable" });
       }
       if (req.method === "GET" && url.pathname === "/api/overview") {
         const sessions = await listClaudeSessions(cfg2.home);
@@ -2312,62 +2585,145 @@ function createDashboardServer(cfg2, opts) {
   quotaTimer.unref();
   const retentionTimer = setInterval(prune2, 6 * 36e5);
   retentionTimer.unref();
-  server2.on("close", () => {
+  server.on("close", () => {
     clearTimeout(firstSettle);
     clearInterval(settleTimer);
     clearTimeout(firstPrune);
     clearInterval(quotaTimer);
     clearInterval(retentionTimer);
   });
-  return server2;
+  return server;
+}
+
+// src/runtime.ts
+import { execFile as execFile3, spawn as spawn3 } from "node:child_process";
+import fs17 from "node:fs";
+import path19 from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { promisify as promisify3 } from "node:util";
+var TASK_NAME = "codex-orch-dashboard";
+var WATCH_TASK_NAME = `${TASK_NAME}-watch`;
+var execute2 = promisify3(execFile3);
+var SHORTCUT_NAME = `${TASK_NAME}.lnk`;
+function launchDashboard(cfg2) {
+  const log = fs17.openSync(path19.join(cfg2.home, "runtime", "dashboard.log"), "a");
+  try {
+    const child = spawn3(process.execPath, [path19.join(cfg2.home, "runtime", "dashboard.js"), "--service"], {
+      detached: true,
+      stdio: ["ignore", log, log],
+      windowsHide: true,
+      env: { ...process.env, CODEX_ORCH_HOME: cfg2.home }
+    });
+    child.on("error", (e) => process.stderr.write(`[codex-orch runtime] ${e.message}
+`));
+    child.unref();
+  } finally {
+    fs17.closeSync(log);
+  }
+}
+async function dashboardCommandLine(pid) {
+  if (process.platform !== "win32" || pid === process.pid) return void 0;
+  const script = "$ErrorActionPreference='Stop';$filter='ProcessId=' + [int]$env:CO_DASHBOARD_PID;(Get-CimInstance Win32_Process -Filter $filter).CommandLine";
+  try {
+    const { stdout } = await execute2("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      windowsHide: true,
+      timeout: 1e4,
+      env: { ...process.env, CO_DASHBOARD_PID: String(pid) }
+    });
+    return stdout.trim();
+  } catch {
+    return void 0;
+  }
+}
+async function killUnresponsiveDashboard(pid) {
+  process.kill(pid);
+  const deadline = Date.now() + 3e3;
+  while (isAlive(pid) && Date.now() < deadline) await sleep(50);
+  if (isAlive(pid)) throw new Error("Le tableau de bord ne s'est pas arr\xEAt\xE9");
+}
+async function watchService(cfg2, deps = {
+  readState,
+  healthy,
+  isAlive,
+  commandLine: dashboardCommandLine,
+  kill: killUnresponsiveDashboard,
+  launch: launchDashboard,
+  sleep
+}) {
+  const info = deps.readState(cfg2);
+  if (!info || !Number.isSafeInteger(info.pid) || info.pid <= 0) {
+    deps.launch(cfg2);
+    return;
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (await deps.healthy(info)) return;
+    if (!deps.isAlive(info.pid)) {
+      deps.launch(cfg2);
+      return;
+    }
+    if (attempt < 2) await deps.sleep(15e3);
+  }
+  const command = await deps.commandLine(info.pid);
+  const args = [...(command ?? "").matchAll(/"([^"]*)"|([^\s"]+)/g)].map((match) => match[1] ?? match[2]).slice(1);
+  if (path19.win32.basename(args[0] ?? "").toLowerCase() !== "dashboard.js" || !args.includes("--service") || args.includes("--watch")) return;
+  try {
+    await deps.kill(info.pid);
+  } catch (error) {
+    if (deps.isAlive(info.pid)) throw error;
+  }
+  deps.launch(cfg2);
 }
 
 // src/dashboard-main.ts
 var service = process.argv.includes("--service");
-var dir = path18.dirname(fileURLToPath4(import.meta.url));
-var cfg = loadConfig(service && path18.basename(dir) === "runtime" ? { ...process.env, CODEX_ORCH_HOME: path18.dirname(dir) } : process.env);
-var token = crypto2.randomBytes(24).toString("base64url");
-var idleMs = (Number.parseInt(process.env.CODEX_ORCH_DASHBOARD_IDLE_MIN ?? "", 10) || 30) * 6e4;
-var wantedPort = loadDashboardConfig(cfg, process.env, service ? 8787 : 0).port || (service ? 8787 : 0);
-var last = Date.now();
-var server = createDashboardServer(cfg, { token, onActivity: () => last = Date.now() });
-var claudeRunning = async () => (await listClaudeSessions(cfg.home)).some((session) => isAlive(session.pid) && renewsCredentials(session));
-var claudeUsage;
-function cleanup() {
-  if (readState(cfg)?.pid === process.pid) fs16.rmSync(stateFile(cfg), { force: true });
-}
-function stop() {
-  claudeUsage?.stop();
-  cleanup();
-  server.close(() => process.exit(0));
-  setTimeout(() => {
-    server.closeAllConnections();
-    process.exit(0);
-  }, 2e3).unref();
-}
-server.listen(wantedPort, "127.0.0.1", () => {
-  const port = server.address().port;
-  const info = {
-    pid: process.pid,
-    port,
-    token,
-    url: `http://127.0.0.1:${port}/#t=${token}`,
-    startedAt: (/* @__PURE__ */ new Date()).toISOString(),
-    service,
-    version: pluginVersion()
-  };
-  writeJsonAtomic(stateFile(cfg), info, { pretty: true });
-  if (process.env.CODEX_ORCH_CLAUDE_USAGE !== "off") claudeUsage = startClaudeUsagePoller(cfg, { claudeRunning });
-  process.stdout.write(`Tableau de bord codex-orch : ${info.url}
+var dir = path20.dirname(fileURLToPath4(import.meta.url));
+var cfg = loadConfig(service && path20.basename(dir) === "runtime" ? { ...process.env, CODEX_ORCH_HOME: path20.dirname(dir) } : process.env);
+if (process.argv.includes("--watch")) await watchService(cfg);
+else startDashboard();
+function startDashboard() {
+  const token = crypto2.randomBytes(24).toString("base64url");
+  const idleMs = (Number.parseInt(process.env.CODEX_ORCH_DASHBOARD_IDLE_MIN ?? "", 10) || 30) * 6e4;
+  const wantedPort = loadDashboardConfig(cfg, process.env, service ? 8787 : 0).port || (service ? 8787 : 0);
+  let last = Date.now();
+  const server = createDashboardServer(cfg, { token, onActivity: () => last = Date.now() });
+  const claudeRunning = async () => (await listClaudeSessions(cfg.home)).some((session) => isAlive(session.pid) && renewsCredentials(session));
+  let claudeUsage;
+  function cleanup() {
+    if (readState(cfg)?.pid === process.pid) fs18.rmSync(stateFile(cfg), { force: true });
+  }
+  function stop() {
+    claudeUsage?.stop();
+    cleanup();
+    server.close(() => process.exit(0));
+    setTimeout(() => {
+      server.closeAllConnections();
+      process.exit(0);
+    }, 2e3).unref();
+  }
+  server.listen(wantedPort, "127.0.0.1", () => {
+    const port = server.address().port;
+    const info = {
+      pid: process.pid,
+      port,
+      token,
+      url: `http://127.0.0.1:${port}/#t=${token}`,
+      startedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      service,
+      version: pluginVersion()
+    };
+    writeJsonAtomic(stateFile(cfg), info, { pretty: true });
+    if (process.env.CODEX_ORCH_CLAUDE_USAGE !== "off") claudeUsage = startClaudeUsagePoller(cfg, { claudeRunning });
+    process.stdout.write(`Tableau de bord codex-orch : ${info.url}
 `);
-});
-server.on("error", (e) => {
-  process.stderr.write(`[codex-orch dashboard] ${e.message}
+  });
+  server.on("error", (e) => {
+    process.stderr.write(`[codex-orch dashboard] ${e.message}
 `);
-  process.exit(1);
-});
-if (!service) setInterval(() => {
-  if (Date.now() - last > idleMs) stop();
-}, 3e4).unref();
-process.on("SIGINT", stop);
-process.on("SIGTERM", stop);
+    process.exit(1);
+  });
+  if (!service) setInterval(() => {
+    if (Date.now() - last > idleMs) stop();
+  }, 3e4).unref();
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+}

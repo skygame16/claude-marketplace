@@ -44,6 +44,11 @@ Avant de déléguer :
 - installe toi-même les dépendances qui manquent, car Codex n'a pas le réseau ;
 - commite ce dont Codex a besoin, car le worktree part du dernier commit.
 
+**Si le projet a un `tasks/todo.md`** (format de la skill `planning-and-task-breakdown`) :
+
+- mets l'identifiant de la tâche (`T3`, `A1`…) dans le titre du spec (`# T3 — …`) et dans son nom de fichier (`t3-….md`). L'onglet Plan du tableau de bord relie ainsi la tâche au job ;
+- coche `[~]` dans `tasks/todo.md` au départ de la tâche, puis `[x]` quand elle est fusionnée. Commite ce changement avec le reste.
+
 ### 2. Déléguer
 
 Appelle `codex_implement(spec_path, workdir, files_hint?, tier?)`.

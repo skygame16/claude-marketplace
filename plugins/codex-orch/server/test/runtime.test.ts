@@ -6,8 +6,9 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../src/config.ts";
+import type { DashboardInfo } from "../src/dashboard-launch.ts";
 import { createDashboardServer, pluginVersion, readState, TOKEN_HEADER } from "../src/dashboard.ts";
-import { serviceTask, syncRuntime, TASK_NAME, WATCH_TASK_NAME } from "../src/runtime.ts";
+import { serviceTask, syncRuntime, watchService, TASK_NAME, WATCH_TASK_NAME, type WatchServiceDeps } from "../src/runtime.ts";
 import { toolDashboardService } from "../src/tools.ts";
 import { tempDir } from "./tmp.ts";
 
@@ -116,31 +117,123 @@ test("runtime : service installé mais arrêté → relancé ; non installé →
   assert.deepEqual(actions, ["launch"]);
 });
 
-test("service Windows : arguments du planificateur injecté, statut et suppression", async () => {
+const watchInfo: DashboardInfo = {
+  pid: 1234, port: 8787, token: "test", url: "http://127.0.0.1:8787", startedAt: "2026-01-01T00:00:00Z", service: true,
+};
+
+function watchFixture(overrides: Partial<WatchServiceDeps> = {}) {
+  const cfg = setup().cfg;
+  const actions: string[] = [];
+  const deps: WatchServiceDeps = {
+    readState: () => watchInfo,
+    healthy: async (info) => { assert.equal(info, watchInfo); actions.push("health"); return false; },
+    isAlive: (pid) => { assert.equal(pid, watchInfo.pid); return true; },
+    commandLine: async (pid) => {
+      assert.equal(pid, watchInfo.pid);
+      actions.push("commandLine");
+      return `"C:\\Program Files\\nodejs\\node.exe" "${path.join(cfg.home, "runtime", "dashboard.js")}" --service`;
+    },
+    kill: (pid) => { assert.equal(pid, watchInfo.pid); actions.push("kill"); },
+    launch: (config) => { assert.equal(config, cfg); actions.push("launch"); },
+    sleep: async (ms) => { assert.equal(ms, 15_000); actions.push("sleep"); },
+    ...overrides,
+  };
+  return { actions, run: () => watchService(cfg, deps) };
+}
+
+test("watch : service sain → aucune action", async () => {
+  const watch = watchFixture({ healthy: async () => true });
+  await watch.run();
+  assert.deepEqual(watch.actions, []);
+});
+
+test("watch : état absent → lancement seul", async () => {
+  const watch = watchFixture({ readState: () => undefined });
+  await watch.run();
+  assert.deepEqual(watch.actions, ["launch"]);
+});
+
+test("watch : PID mort → lancement seul", async () => {
+  const watch = watchFixture({ isAlive: () => false });
+  await watch.run();
+  assert.deepEqual(watch.actions, ["health", "launch"]);
+});
+
+test("watch : service figé identifié → arrêt puis relance après trois échecs", async () => {
+  const watch = watchFixture();
+  await watch.run();
+  assert.deepEqual(watch.actions, ["health", "sleep", "health", "sleep", "health", "commandLine", "kill", "launch"]);
+});
+
+test("watch : service figé sans ligne de commande vérifiée → aucune action", async () => {
+  for (const command of [undefined, "node other.js --service", "node dashboard.js", "node dashboard.js --service --watch"]) {
+    const watch = watchFixture({ commandLine: async () => command });
+    await watch.run();
+    assert.deepEqual(watch.actions, ["health", "sleep", "health", "sleep", "health"], command ?? "ligne de commande indisponible");
+  }
+});
+
+test("watch : service de nouveau sain après un échec → aucune action", async () => {
+  let checks = 0;
+  const watch = watchFixture({ healthy: async () => ++checks === 2 });
+  await watch.run();
+  assert.equal(checks, 2);
+  assert.deepEqual(watch.actions, ["sleep"]);
+});
+
+test("service Windows : enregistrement PowerShell réussi, statut et suppression", async () => {
   const s = setup();
   await syncRuntime(s.cfg, { sourceFile: s.sourceFile });
   fs.writeFileSync(path.join(s.cfg.home, "dashboard-config.json"), JSON.stringify({ port: 9999, hosts: ["orch.example.fr"] }));
   const calls: { command: string; args: string[] }[] = [];
+  const registrations: string[][] = [];
   const tasks = new Set<string>();
-  const opts = { platform: "win32" as const, startupDir: tempDir("codex-orch-startup-"), nodePath: "C:\\Program Files\\nodejs\\node.exe", execute: async (command: string, args: string[]) => {
-    calls.push({ command, args });
-    if (args[0] === "/create") tasks.add(args[2]);
-    if (args[0] === "/delete") tasks.delete(args[2]);
-    if (args[0] === "/query" && !tasks.has(args[2])) throw new Error("absent");
-    return { stdout: "ok" };
-  } };
+  const opts = {
+    platform: "win32" as const, startupDir: tempDir("codex-orch-startup-"), nodePath: "C:\\Program Files\\nodejs\\node.exe",
+    execute: async (command: string, args: string[]) => {
+      calls.push({ command, args });
+      if (args[0] === "/create") tasks.add(args[2]);
+      if (args[0] === "/delete") tasks.delete(args[2]);
+      if (args[0] === "/query" && !tasks.has(args[2])) throw new Error("absent");
+      return { stdout: "ok" };
+    },
+    registerWatchTask: async (name: string, node: string, dashboard: string) => {
+      registrations.push([name, node, dashboard]);
+      tasks.add(name);
+    },
+  };
   const installed = await serviceTask("install", s.cfg, opts);
   assert.deepEqual(calls[0], { command: "schtasks", args: ["/create", "/tn", TASK_NAME, "/sc", "onlogon", "/rl", "limited", "/f", "/tr", `conhost.exe --headless "${opts.nodePath}" "${path.join(s.runtime, "dashboard.js")}" --service`] });
   assert.deepEqual(calls[1].args, ["/run", "/tn", TASK_NAME]);
-  assert.deepEqual(calls[2].args.slice(0, 7), ["/create", "/tn", WATCH_TASK_NAME, "/sc", "minute", "/mo", "5"]);
+  assert.deepEqual(registrations, [[WATCH_TASK_NAME, opts.nodePath, path.join(s.runtime, "dashboard.js")]]);
+  assert.ok(!calls.some(({ args }) => args[0] === "/create" && args[2] === WATCH_TASK_NAME));
   assert.deepEqual(installed, { taskPresent: true, watchTask: true, startupShortcut: false, healthy: false, version: "1.2.0", port: 9999, hosts: ["orch.example.fr"] });
-  assert.equal((await serviceTask("status", s.cfg, opts)).taskPresent, true);
+  const status = await serviceTask("status", s.cfg, opts);
+  assert.equal(status.taskPresent, true);
+  assert.equal(status.watchTask, true);
   let stopped = false;
   fs.writeFileSync(path.join(s.cfg.home, "dashboard.json"), JSON.stringify({ pid: 1, port: 9999, token: "test" }));
   assert.equal((await serviceTask("uninstall", s.cfg, { ...opts, stop: async () => { stopped = true; } })).taskPresent, false);
   assert.equal(stopped, true);
   assert.equal(tasks.size, 0);
   assert.ok(calls.some((c) => JSON.stringify(c.args) === JSON.stringify(["/delete", "/tn", TASK_NAME, "/f"])));
+});
+
+test("service Windows : échec PowerShell → repli sur schtasks avec --watch", async () => {
+  const s = setup();
+  await syncRuntime(s.cfg, { sourceFile: s.sourceFile });
+  const calls: string[][] = [];
+  const nodePath = "C:\\Program Files\\nodejs\\node.exe";
+  const installed = await serviceTask("install", s.cfg, {
+    platform: "win32", startupDir: tempDir("codex-orch-startup-"), nodePath,
+    registerWatchTask: async () => { throw new Error("Accès refusé"); },
+    execute: async (_command, args) => { calls.push(args); return { stdout: "" }; },
+  });
+  assert.deepEqual(calls.filter((args) => args[0] === "/create" && args[2] === WATCH_TASK_NAME), [[
+    "/create", "/tn", WATCH_TASK_NAME, "/sc", "minute", "/mo", "5", "/rl", "limited", "/f", "/tr",
+    `conhost.exe --headless "${nodePath}" "${path.join(s.runtime, "dashboard.js")}" --service --watch`,
+  ]]);
+  assert.equal(installed.watchTask, true);
 });
 
 test("service Windows : tâche refusée (droits admin) → raccourci du dossier Démarrage", async () => {
@@ -153,6 +246,7 @@ test("service Windows : tâche refusée (droits admin) → raccourci du dossier 
     platform: "win32" as const, startupDir, nodePath: "C:\\node\\node.exe",
     execute: async (_c: string, args: string[]) => { if (args[0] === "/create" || args[0] === "/query") throw new Error("Accès refusé"); return { stdout: "" }; },
     createShortcut: async (file: string, target: string, args: string) => { shortcuts.push({ file, target, args }); fs.writeFileSync(file, "lnk"); },
+    registerWatchTask: async () => { throw new Error("Accès refusé"); },
     launch: () => { launched++; },
   };
   const installed = await serviceTask("install", s.cfg, opts);
